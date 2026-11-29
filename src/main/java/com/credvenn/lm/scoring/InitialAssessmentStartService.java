@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class InitialAssessmentStartService {
     private final AssessmentSnapshotService snapshots;
     private final StatementAnalysisRepository statements;
+    private final QuestionnaireAssessmentService questionnaires;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public String start(String tenantId, String applicationId, String analysisId) {
@@ -22,6 +23,8 @@ public class InitialAssessmentStartService {
         if (!applicationId.equals(analysis.getApplicationId()) || !"INTERNAL_MPESA".equals(analysis.getProvider())
                 || analysis.getStatus() != StatementAnalysisStatus.MANUAL_REVIEW_REQUIRED)
             throw new ConflictException("A completed internal statement extraction is required");
-        return snapshots.captureInitial(tenantId, applicationId, analysisId, "initial:" + analysisId);
+        String snapshotId = snapshots.captureInitial(tenantId, applicationId, analysisId, "initial:" + analysisId);
+        questionnaires.calculateAndStore(tenantId, snapshotId);
+        return snapshotId;
     }
 }

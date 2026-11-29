@@ -112,7 +112,11 @@ public final class StatementDtos {
     public record StatementAssessmentResponse(
             StatementProviderAnalysisResponse analysis,
             StatementReviewResponse review,
-            StatementEffectiveOutcome effectiveOutcome) {
+            StatementEffectiveOutcome effectiveOutcome,
+            @JsonInclude(JsonInclude.Include.NON_NULL) com.credvenn.lm.scoring.QuestionnaireAssessmentQuery.Response questionnaireAssessment) {
+        public StatementAssessmentResponse(StatementProviderAnalysisResponse analysis, StatementReviewResponse review, StatementEffectiveOutcome effectiveOutcome) {
+            this(analysis, review, effectiveOutcome, null);
+        }
     }
 
     @Schema(name = "ManualStatementPassRequest")

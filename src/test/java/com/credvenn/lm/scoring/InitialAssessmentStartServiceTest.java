@@ -15,8 +15,10 @@ class InitialAssessmentStartServiceTest {
         analysis.setStatus(StatementAnalysisStatus.MANUAL_REVIEW_REQUIRED);
         when(statements.findByIdAndTenantId("analysis", "tenant")).thenReturn(Optional.of(analysis));
         when(snapshots.captureInitial("tenant", "app", "analysis", "initial:analysis")).thenReturn("snapshot");
-        var service = new InitialAssessmentStartService(snapshots, statements);
+        var questionnaires = mock(QuestionnaireAssessmentService.class);
+        var service = new InitialAssessmentStartService(snapshots, statements, questionnaires);
         assertEquals("snapshot", service.start("tenant", "app", "analysis"));
+        verify(questionnaires).calculateAndStore("tenant", "snapshot");
         analysis.setStatus(StatementAnalysisStatus.PROCESSING_FAILED);
         assertThrows(ConflictException.class, () -> service.start("tenant", "app", "analysis"));
         verify(snapshots, times(1)).captureInitial("tenant", "app", "analysis", "initial:analysis");

@@ -16,6 +16,25 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 class StatementAnalysisResponseApiTest {
+    @Test void internalResponseIncludesQuestionnaireSummaryFromSameTenant() throws Exception {
+        var service = mock(StatementAnalysisService.class);
+        var actors = mock(CurrentActorService.class);
+        var questionnaire = mock(com.credvenn.lm.scoring.QuestionnaireAssessmentQuery.class);
+        when(actors.requireCurrentUser()).thenReturn(new AuthenticatedUser("user", "tenant-1", "officer", null, List.of(), List.of()));
+        var analysis = new StatementAnalysis(); analysis.setProvider("INTERNAL_MPESA");
+        analysis.setStatus(StatementAnalysisStatus.MANUAL_REVIEW_REQUIRED);
+        org.springframework.test.util.ReflectionTestUtils.setField(analysis, "id", "analysis-1");
+        when(service.get("tenant-1", "app-1")).thenReturn(new StatementDtos.StatementAssessmentResponse(
+                StatementAnalysisService.toAnalysisResponse(analysis, null, List.of(), null), null, StatementEffectiveOutcome.MANUAL_REVIEW_REQUIRED));
+        when(questionnaire.findInitial("tenant-1", "app-1", "analysis-1")).thenReturn(
+                new com.credvenn.lm.scoring.QuestionnaireAssessmentQuery.Response("COMPLETE", new java.math.BigDecimal("70.67"), List.of()));
+        var mvc = MockMvcBuilders.standaloneSetup(new StatementAnalysisController(service, actors, questionnaire)).build();
+        var response = mvc.perform(get("/api/v1/applications/app-1/statement-analysis")).andExpect(status().isOk()).andReturn();
+        var body = new ObjectMapper().readTree(response.getResponse().getContentAsString());
+        assertEquals("70.67", body.path("questionnaireAssessment").path("score").decimalValue().toPlainString());
+        assertEquals("MANUAL_REVIEW_REQUIRED", body.path("effectiveOutcome").asText());
+        verify(questionnaire).findInitial("tenant-1", "app-1", "analysis-1");
+    }
     @Test
     void sameEndpointReturnsInternalSectionsAndPreservesCladfyShape() throws Exception {
         var service = mock(StatementAnalysisService.class);

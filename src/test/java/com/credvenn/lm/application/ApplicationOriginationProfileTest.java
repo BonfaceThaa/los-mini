@@ -133,6 +133,10 @@ class ApplicationOriginationProfileTest {
         when(profiles.findForApplicationByTenantIdAndCodeIgnoreCase("tenant-1", "CUSTOM_PHONE")).thenReturn(Optional.of(profile));
         var query = entityManager.createNativeQuery("SELECT scorecard_version_id FROM scoring_active_scorecards WHERE tenant_id = ?1 AND origination_profile_id = ?2");
         when(query.getResultList()).thenReturn(List.of("scorecard-v1"));
+        var snapshotQuery = mock(jakarta.persistence.Query.class);
+        when(entityManager.createNativeQuery(startsWith("SELECT snapshot_json"))).thenReturn(snapshotQuery);
+        when(snapshotQuery.setParameter(anyInt(), any())).thenReturn(snapshotQuery);
+        when(snapshotQuery.getResultList()).thenReturn(List.of("{}"));
         var created = service.create("tenant-1", "officer", request("CUSTOM_PHONE"));
         assertEquals("scorecard-v1", stored.get(created.id()).getScorecardVersionId());
         verify(query).setParameter(1, "tenant-1");

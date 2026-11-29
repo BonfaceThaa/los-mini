@@ -129,8 +129,20 @@ public class ApplicationService {
         subscriptionGuardService.assertCanCreateApplication(tenantId);
         // The profile resolver locks the tenant for the duration of application creation.
         String profileId = originationProfileResolver.resolveForApplication(tenantId, request.originationProfileCode());
-        List<ApplicationVariableService.PreparedAnswer> preparedVariables = applicationVariableService.prepare(
-                tenantId, profileId, request.applicationVariables());
+        @SuppressWarnings("unchecked")
+        List<String> activeScorecards = entityManager.createNativeQuery("SELECT scorecard_version_id FROM scoring_active_scorecards WHERE tenant_id = ?1 AND origination_profile_id = ?2")
+                .setParameter(1, tenantId).setParameter(2, profileId).getResultList();
+        String scorecardId = activeScorecards.isEmpty() ? null : activeScorecards.get(0);
+        List<ApplicationVariableService.PreparedAnswer> preparedVariables;
+        if (scorecardId == null) {
+            preparedVariables = applicationVariableService.prepare(tenantId, profileId, request.applicationVariables());
+        } else {
+            @SuppressWarnings("unchecked")
+            List<String> snapshots = entityManager.createNativeQuery("SELECT snapshot_json FROM scoring_scorecard_versions WHERE tenant_id = ?1 AND origination_profile_id = ?2 AND id = ?3 AND status = 'PUBLISHED'")
+                    .setParameter(1, tenantId).setParameter(2, profileId).setParameter(3, scorecardId).getResultList();
+            if (snapshots.isEmpty() || snapshots.get(0) == null) throw new IllegalStateException("Active scorecard snapshot is unavailable");
+            preparedVariables = applicationVariableService.prepareWithScorecard(tenantId, profileId, request.applicationVariables(), snapshots.get(0));
+        }
         log.info(
                 "Creating loan application for tenantId={} applicant={} {} phone={} nationalId={} applicantIdType={} requestedAmount={} requestedTermMonths={}",
                 tenantId,
@@ -144,10 +156,7 @@ public class ApplicationService {
         LoanRequestApplication application = new LoanRequestApplication();
         application.setTenantId(tenantId);
         application.setOriginationProfileId(profileId);
-        @SuppressWarnings("unchecked")
-        List<String> activeScorecards = entityManager.createNativeQuery("SELECT scorecard_version_id FROM scoring_active_scorecards WHERE tenant_id = ?1 AND origination_profile_id = ?2")
-                .setParameter(1, tenantId).setParameter(2, profileId).getResultList();
-        application.setScorecardVersionId(activeScorecards.isEmpty() ? null : activeScorecards.get(0));
+        application.setScorecardVersionId(scorecardId);
         application.setApplicantFirstName(request.applicantFirstName().trim());
         application.setApplicantMiddleName(trimToNull(request.applicantMiddleName()));
         application.setApplicantLastName(request.applicantLastName().trim());

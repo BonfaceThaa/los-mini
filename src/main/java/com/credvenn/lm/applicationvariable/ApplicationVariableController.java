@@ -78,6 +78,6 @@ public class ApplicationVariableController {
     private static ApplicationVariableDtos.DefinitionResponse withoutScoring(ApplicationVariableDtos.DefinitionResponse d) {
         return new ApplicationVariableDtos.DefinitionResponse(d.id(), d.code(), d.label(), d.sectionName(), d.fieldType(),
                 d.required(), d.active(), d.displayOrder(), d.definitionVersion(), d.minimumSelections(), d.maximumSelections(),
-                d.options().stream().map(o -> new ApplicationVariableDtos.Option(o.value(), o.label())).toList(), d.originationProfileId(), null);
+                d.options().stream().map(o -> new ApplicationVariableDtos.Option(o.value(), o.label())).toList(), d.originationProfileId(), null, d.applicabilityCondition());
     }
 }

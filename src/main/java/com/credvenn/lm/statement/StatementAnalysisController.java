@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.credvenn.lm.scoring.QuestionnaireAssessmentQuery;
 
 @RestController
 @RequestMapping("/api/v1/applications/{applicationId}/statement-analysis")
@@ -23,10 +25,18 @@ public class StatementAnalysisController {
 
     private final StatementAnalysisService statementAnalysisService;
     private final CurrentActorService currentActorService;
+    private final QuestionnaireAssessmentQuery questionnaireAssessmentQuery;
 
     public StatementAnalysisController(StatementAnalysisService statementAnalysisService, CurrentActorService currentActorService) {
+        this(statementAnalysisService, currentActorService, null);
+    }
+
+    @Autowired
+    public StatementAnalysisController(StatementAnalysisService statementAnalysisService, CurrentActorService currentActorService,
+            QuestionnaireAssessmentQuery questionnaireAssessmentQuery) {
         this.statementAnalysisService = statementAnalysisService;
         this.currentActorService = currentActorService;
+        this.questionnaireAssessmentQuery = questionnaireAssessmentQuery;
     }
 
     @PostMapping("/run")
@@ -64,6 +74,11 @@ public class StatementAnalysisController {
     @Operation(summary = "Get the latest provider statement analysis plus any review decision")
     public ResponseEntity<StatementDtos.StatementAssessmentResponse> get(@PathVariable String applicationId) {
         var actor = currentActorService.requireCurrentUser();
-        return ResponseEntity.ok(statementAnalysisService.get(actor.tenantId(), applicationId));
+        var response = statementAnalysisService.get(actor.tenantId(), applicationId);
+        var analysis = response.analysis();
+        var questionnaire = questionnaireAssessmentQuery != null && analysis != null && analysis.id() != null
+                && "INTERNAL_MPESA".equalsIgnoreCase(analysis.provider())
+                ? questionnaireAssessmentQuery.findInitial(actor.tenantId(), applicationId, analysis.id()) : null;
+        return ResponseEntity.ok(new StatementDtos.StatementAssessmentResponse(analysis, response.review(), response.effectiveOutcome(), questionnaire));
     }
 }

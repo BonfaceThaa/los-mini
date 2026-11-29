@@ -26,6 +26,7 @@ public class ApplicationVariableDefinition extends AuditableEntity {
 
     @PrePersist void assignId() { if (id == null) id = UUID.randomUUID().toString(); }
     public String getId() { return id; }
+    void setSnapshotId(String value) { id = value; }
     public String getTenantId() { return tenantId; } public void setTenantId(String value) { tenantId = value; }
     public String getOriginationProfileId() { return originationProfileId; }
     public void setOriginationProfileId(String value) { originationProfileId = value; }

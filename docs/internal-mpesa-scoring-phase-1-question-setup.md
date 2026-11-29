@@ -4,7 +4,7 @@ This guide covers question weights, answer points, and the implemented scorecard
 
 ## Preparation
 
-Start the application with Flyway migrations through V47 applied. Use an access token for a tenant user with `APPLICATION_VARIABLE_MANAGE`. Use a fresh test question code. These examples use POSIX shell syntax; on Windows use Git Bash or adapt the quoting for PowerShell. Replace the token and profile code with values from your environment.
+Start the application with Flyway migrations through V48 applied. Use an access token for a tenant user with `APPLICATION_VARIABLE_MANAGE`. Use a fresh test question code. These examples use POSIX shell syntax; on Windows use Git Bash or adapt the quoting for PowerShell. Replace the token and profile code with values from your environment.
 
 ```sh
 BASE_URL='http://localhost:8080'

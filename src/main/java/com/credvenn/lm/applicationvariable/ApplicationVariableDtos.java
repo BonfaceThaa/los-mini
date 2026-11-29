@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.util.List;
 import java.math.BigDecimal;
+import com.fasterxml.jackson.annotation.JsonInclude;
 
 public final class ApplicationVariableDtos {
     private ApplicationVariableDtos() {}
@@ -45,7 +46,15 @@ public final class ApplicationVariableDtos {
     public record DefinitionResponse(String id, String code, String label, String sectionName,
             ApplicationVariableFieldType fieldType, boolean required, boolean active, int displayOrder,
             int definitionVersion, Integer minimumSelections, Integer maximumSelections, List<Option> options,
-            @Schema(description = "Null for shared questions") String originationProfileId, BigDecimal scoringWeight) {}
+            @Schema(description = "Null for shared questions") String originationProfileId, BigDecimal scoringWeight,
+            @JsonInclude(JsonInclude.Include.NON_NULL) com.credvenn.lm.scoring.ScorecardDtos.Condition applicabilityCondition) {
+        public DefinitionResponse(String id, String code, String label, String sectionName, ApplicationVariableFieldType fieldType,
+                boolean required, boolean active, int displayOrder, int definitionVersion, Integer minimumSelections,
+                Integer maximumSelections, List<Option> options, String originationProfileId, BigDecimal scoringWeight) {
+            this(id, code, label, sectionName, fieldType, required, active, displayOrder, definitionVersion,
+                    minimumSelections, maximumSelections, options, originationProfileId, scoringWeight, null);
+        }
+    }
 
     @Schema(name = "ApplicationVariableAnswerRequest")
     public record AnswerRequest(

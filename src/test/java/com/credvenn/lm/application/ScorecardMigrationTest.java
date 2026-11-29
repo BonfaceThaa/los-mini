@@ -11,7 +11,7 @@ class ScorecardMigrationTest {
             OriginationProfileMigrationTest.migrate(url, "43");
             OriginationProfileMigrationTest.legacyRows(connection, "a");
             OriginationProfileMigrationTest.legacyRows(connection, "b");
-            OriginationProfileMigrationTest.migrate(url, "47");
+            OriginationProfileMigrationTest.migrate(url, "48");
             assertEquals(2, OriginationProfileMigrationTest.scalar(connection, "SELECT COUNT(*) FROM loan_request_applications WHERE tenant_id IN ('a','b') AND scorecard_version_id IS NULL"));
             assertEquals(1, OriginationProfileMigrationTest.scalar(connection, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE() AND table_name='application_variable_definitions' AND column_name='scoring_weight'"));
             assertEquals(3, OriginationProfileMigrationTest.scalar(connection, "SELECT COUNT(*) FROM information_schema.referential_constraints WHERE constraint_schema=DATABASE() AND constraint_name IN ('fk_assessment_tenant_application','fk_assessment_tenant_application_analysis','fk_assessment_tenant_scorecard')"));
@@ -28,7 +28,7 @@ class ScorecardMigrationTest {
                     AND p.status='STATEMENT_MANUAL_REVIEW' AND a.raw_provider_response IS NOT NULL
                     AND v.status='PUBLISHED' AND JSON_VALID(v.snapshot_json)=1
                     AND JSON_TYPE(JSON_EXTRACT(v.snapshot_json,'$.configuration.statementPolicy'))='OBJECT'
-                    AND NOT EXISTS (SELECT 1 FROM scoring_assessment_snapshots s WHERE s.tenant_id=a.tenant_id AND s.request_key=CONCAT('initial:',a.id))
+                    AND NOT EXISTS (SELECT 1 FROM scoring_assessment_snapshots s JOIN scoring_questionnaire_results r ON r.tenant_id=s.tenant_id AND r.assessment_snapshot_id=s.id WHERE s.tenant_id=a.tenant_id AND s.request_key=CONCAT('initial:',a.id))
                     ORDER BY a.created_at ASC LIMIT 25
                     """)) {
                 query.setString(1, "a");

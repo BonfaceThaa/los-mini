@@ -14,6 +14,14 @@ public interface ApplicationVariableDefinitionRepository extends JpaRepository<A
     Optional<ApplicationVariableDefinition> findByIdAndTenantId(String id, String tenantId);
     boolean existsByTenantIdAndCodeIgnoreCase(String tenantId, String code);
 
+    @Query(value = """
+            SELECT v.snapshot_json FROM scoring_active_scorecards a
+            JOIN scoring_scorecard_versions v ON v.tenant_id = a.tenant_id
+              AND v.origination_profile_id = a.origination_profile_id AND v.id = a.scorecard_version_id
+            WHERE a.tenant_id = :tenantId AND a.origination_profile_id = :profileId AND v.status = 'PUBLISHED'
+            """, nativeQuery = true)
+    Optional<String> findActiveScorecardSnapshot(@Param("tenantId") String tenantId, @Param("profileId") String profileId);
+
     @Query("""
             select d from ApplicationVariableDefinition d
             where d.tenantId = :tenantId and (d.originationProfileId is null or d.originationProfileId = :profileId)

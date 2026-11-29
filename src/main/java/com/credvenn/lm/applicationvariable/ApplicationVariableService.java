@@ -10,6 +10,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.credvenn.lm.scoring.ScorecardDtos;
 
 @Service
 public class ApplicationVariableService {
@@ -43,7 +44,16 @@ public class ApplicationVariableService {
         String profileId = profileResolver.resolveForApplication(tenantId, profileCode);
         var items = activeOnly ? definitions.findApplicableForCreation(tenantId, profileId)
                 : definitions.findApplicable(tenantId, profileId, false);
-        return items.stream().map(this::toDefinitionResponse).toList();
+        if (!activeOnly) return items.stream().map(this::toDefinitionResponse).toList();
+        var activeSnapshot = definitions.findActiveScorecardSnapshot(tenantId, profileId);
+        if (activeSnapshot.isEmpty()) return items.stream().map(this::toDefinitionResponse).toList();
+        var snapshot = readScorecard(activeSnapshot.get());
+        Map<String, ScorecardDtos.Condition> conditions = new HashMap<>();
+        snapshot.configuration().questions().forEach(rule -> { if (rule.condition() != null) conditions.put(rule.definitionId(), rule.condition()); });
+        return overlayPublished(items, snapshot).stream().map(this::toDefinitionResponse).map(d ->
+                new ApplicationVariableDtos.DefinitionResponse(d.id(), d.code(), d.label(), d.sectionName(), d.fieldType(), d.required(),
+                        d.active(), d.displayOrder(), d.definitionVersion(), d.minimumSelections(), d.maximumSelections(), d.options(),
+                        d.originationProfileId(), d.scoringWeight(), conditions.get(d.id()))).toList();
     }
 
     @Transactional
@@ -80,9 +90,35 @@ public class ApplicationVariableService {
 
     @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
     public List<PreparedAnswer> prepare(String tenantId, String profileId, List<ApplicationVariableDtos.AnswerRequest> input) {
+        return prepareInternal(tenantId, profileId, input, Map.of());
+    }
+
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public List<PreparedAnswer> prepareWithScorecard(String tenantId, String profileId,
+            List<ApplicationVariableDtos.AnswerRequest> input, String scorecardSnapshotJson) {
+        try {
+            var scorecard = objectMapper.readValue(scorecardSnapshotJson, ScorecardDtos.Snapshot.class);
+            Map<String, ScorecardDtos.Condition> conditions = new HashMap<>();
+            for (var rule : scorecard.configuration().questions()) {
+                if (rule.condition() != null) conditions.put(rule.definitionId(), rule.condition());
+            }
+            return prepareInternal(tenantId, profileId, input, conditions, scorecard);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ex) {
+            throw new IllegalStateException("Stored scorecard is invalid", ex);
+        }
+    }
+
+    private List<PreparedAnswer> prepareInternal(String tenantId, String profileId, List<ApplicationVariableDtos.AnswerRequest> input,
+            Map<String, ScorecardDtos.Condition> conditions) {
+        return prepareInternal(tenantId, profileId, input, conditions, null);
+    }
+
+    private List<PreparedAnswer> prepareInternal(String tenantId, String profileId, List<ApplicationVariableDtos.AnswerRequest> input,
+            Map<String, ScorecardDtos.Condition> conditions, ScorecardDtos.Snapshot scorecard) {
         if (profileId == null || profileId.isBlank()) throw new BadRequestException("An origination profile is required for questionnaire validation");
         List<ApplicationVariableDtos.AnswerRequest> answers = input == null ? List.of() : input;
-        List<ApplicationVariableDefinition> active = definitions.findApplicableForCreation(tenantId, profileId);
+        List<ApplicationVariableDefinition> current = definitions.findApplicableForCreation(tenantId, profileId);
+        List<ApplicationVariableDefinition> active = scorecard == null ? current : overlayPublished(current, scorecard);
         Map<String, ApplicationVariableDefinition> byId = active.stream().collect(Collectors.toMap(ApplicationVariableDefinition::getId, Function.identity()));
         Set<String> submitted = new HashSet<>();
         List<PreparedAnswer> prepared = new ArrayList<>();
@@ -92,7 +128,13 @@ public class ApplicationVariableService {
             if (definition == null) throw new BadRequestException("Unknown, inactive, cross-tenant, or out-of-profile application question: " + answer.definitionId());
             prepared.add(validateAndPrepare(definition, answer));
         }
+        Map<String, PreparedAnswer> preparedByCode = prepared.stream().collect(Collectors.toMap(PreparedAnswer::code, Function.identity()));
         for (ApplicationVariableDefinition definition : active) {
+            var condition = conditions.get(definition.getId());
+            if (condition != null) {
+                var parent = preparedByCode.get(condition.questionCode());
+                if (parent == null || parent.snapshot().selectedValues().stream().noneMatch(o -> condition.applicableValues().contains(o.value()))) continue;
+            }
             if (definition.isRequired() && !submitted.contains(definition.getId())) throw new BadRequestException("Required application question is missing: " + definition.getCode());
         }
         return List.copyOf(prepared);
@@ -172,6 +214,20 @@ public class ApplicationVariableService {
                 .orElseThrow(() -> new NotFoundException("Origination profile not found")).getId();
     }
     private ApplicationVariableDefinition requiredDefinition(String tenantId, String id) { return definitions.findByIdAndTenantId(id, tenantId).orElseThrow(() -> new NotFoundException("Application question not found")); }
+    private ScorecardDtos.Snapshot readScorecard(String value) { try { return objectMapper.readValue(value, ScorecardDtos.Snapshot.class); } catch (Exception ex) { throw new IllegalStateException("Stored scorecard is invalid", ex); } }
+    private List<ApplicationVariableDefinition> overlayPublished(List<ApplicationVariableDefinition> current, ScorecardDtos.Snapshot snapshot) {
+        Map<String, ApplicationVariableDefinition> selected = new LinkedHashMap<>();
+        current.forEach(d -> selected.put(d.getId(), d));
+        for (var q : snapshot.questions()) {
+            var d = new ApplicationVariableDefinition();
+            d.setSnapshotId(q.id()); d.setCode(q.code()); d.setLabel(q.label()); d.setSectionName(q.sectionName());
+            d.setFieldType(q.fieldType()); d.setRequired(q.required()); d.setActive(q.active()); d.setDisplayOrder(q.displayOrder());
+            d.setDefinitionVersion(q.definitionVersion()); d.setMinimumSelections(q.minimumSelections()); d.setMaximumSelections(q.maximumSelections());
+            d.setOriginationProfileId(q.originationProfileId()); d.setScoringWeight(q.scoringWeight()); d.setOptionsJson(write(q.options()));
+            selected.put(q.id(), d);
+        }
+        return selected.values().stream().sorted(Comparator.comparingInt(ApplicationVariableDefinition::getDisplayOrder).thenComparing(ApplicationVariableDefinition::getCode)).toList();
+    }
     private ApplicationVariableDtos.DefinitionResponse toDefinitionResponse(ApplicationVariableDefinition d) { return new ApplicationVariableDtos.DefinitionResponse(d.getId(), d.getCode(), d.getLabel(), d.getSectionName(), d.getFieldType(), d.isRequired(), d.isActive(), d.getDisplayOrder(), d.getDefinitionVersion(), d.getMinimumSelections(), d.getMaximumSelections(), readOptions(d.getOptionsJson()), d.getOriginationProfileId(), d.getScoringWeight()); }
     private ApplicationVariableDtos.AnswerResponse toAnswerResponse(ApplicationVariable v) { AnswerSnapshot a = read(v.getAnswerValue()); return new ApplicationVariableDtos.AnswerResponse(v.getDefinitionId(), v.getDefinitionVersion(), v.getCodeSnapshot(), v.getLabelSnapshot(), v.getSectionSnapshot(), v.getFieldTypeSnapshot(), a.textValue(), a.selectedValues().stream().map(o -> new ApplicationVariableDtos.Option(o.value(), o.label())).toList()); }
     private String normalizeCode(String value) { return value.trim().toUpperCase(Locale.ROOT); }
