@@ -15,6 +15,25 @@ class StatementParsingTest {
         return new MpesaTableParser().parse(new PdfBoxTextExtractor().extract(
                 new AnalysisInput(bytes, null, "MPESA", "parser-test")));
     }
+    @Test void completedZeroValueKcbLoanRequestIsIgnoredWithoutBreakingReconciliation() throws Exception {
+        var parsed = parse(StatementPdfFixtures.zeroLoanRequest("KCB M-PESA Loan Request", "Completed", "0.00", "0.00"));
+        assertEquals(ParsedStatement.Status.PARSED, parsed.status());
+        assertEquals(1, parsed.ignoredNonFinancialRows());
+        assertEquals(1, parsed.transactions().size());
+        assertTrue(parsed.rejectedRows().isEmpty());
+        assertTrue(new com.credvenn.stmt.analyzer.core.analysis.StatementReconciler().reconcile(parsed).reconciled());
+    }
+    @Test void zeroValueExceptionIsLimitedToCompletedKcbLoanRequests() throws Exception {
+        var other = parse(StatementPdfFixtures.zeroLoanRequest("Other Loan Request", "Completed", "0.00", "0.00"));
+        assertEquals(0, other.ignoredNonFinancialRows());
+        assertEquals("AMBIGUOUS_DIRECTION", other.rejectedRows().getFirst().reasonCode());
+        var pending = parse(StatementPdfFixtures.zeroLoanRequest("KCB M-PESA Loan Request", "Pending", "0.00", "0.00"));
+        assertEquals(0, pending.ignoredNonFinancialRows());
+        assertEquals("UNSUPPORTED_TRANSACTION_STATUS", pending.rejectedRows().getFirst().reasonCode());
+        var positive = parse(StatementPdfFixtures.zeroLoanRequest("KCB M-PESA Loan Request", "Completed", "1.00", "0.00"));
+        assertEquals(0, positive.ignoredNonFinancialRows());
+        assertEquals(2, positive.transactions().size());
+    }
     @Test
     void pdfFixtureMatchesHandWrittenTransactionJson() throws Exception {
         try (var pdf = getClass().getResourceAsStream("/fixtures/mpesa-table-v1.pdf");

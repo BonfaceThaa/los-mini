@@ -31,9 +31,15 @@ public class InitialAssessmentRecoveryScheduler {
                       AND a.raw_provider_response IS NOT NULL AND v.status = 'PUBLISHED'
                       AND JSON_VALID(v.snapshot_json) = 1
                       AND JSON_TYPE(JSON_EXTRACT(v.snapshot_json, '$.configuration.statementPolicy')) = 'OBJECT'
-                      AND NOT EXISTS (SELECT 1 FROM scoring_assessment_snapshots s
+                      AND (NOT EXISTS (SELECT 1 FROM scoring_assessment_snapshots s
                                       JOIN scoring_questionnaire_results r ON r.tenant_id = s.tenant_id AND r.assessment_snapshot_id = s.id
                                       WHERE s.tenant_id = a.tenant_id AND s.request_key = CONCAT('initial:', a.id))
+                           OR NOT EXISTS (SELECT 1 FROM scoring_assessment_snapshots s
+                                      JOIN scoring_statement_results r ON r.tenant_id = s.tenant_id AND r.assessment_snapshot_id = s.id
+                                      WHERE s.tenant_id = a.tenant_id AND s.request_key = CONCAT('initial:', a.id))
+                           OR NOT EXISTS (SELECT 1 FROM scoring_assessment_snapshots s
+                                      JOIN scoring_combined_results r ON r.tenant_id = s.tenant_id AND r.assessment_snapshot_id = s.id
+                                      WHERE s.tenant_id = a.tenant_id AND s.request_key = CONCAT('initial:', a.id)))
                     ORDER BY a.created_at ASC LIMIT 25
                     """, (rs, row) -> new String[] { rs.getString(1), rs.getString(2) }, tenantId);
                 for (var candidate : candidates) {

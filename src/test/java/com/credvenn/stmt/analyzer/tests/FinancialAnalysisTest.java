@@ -13,6 +13,25 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FinancialAnalysisTest {
+    @Test void savingsTransfersDoNotAffectSurplusWhileSmallBusinessReceiptIsIncluded() {
+        var rows = List.of(
+                row("a", "A", "2026-10-01", Direction.CREDIT, "100.00", null, "Small Business Payment to Customer via API from - SYN"),
+                row("b", "B", "2026-10-02", Direction.CREDIT, "50.00", null, "KCB M-PESA Withdraw"),
+                row("c", "C", "2026-10-03", Direction.CREDIT, "40.00", null, "M-Shwari Withdraw"),
+                row("d", "D", "2026-10-04", Direction.DEBIT, "30.00", null, "KCB M-PESA Deposit"),
+                row("e", "E", "2026-10-05", Direction.DEBIT, "20.00", null, "M-Shwari Deposit"));
+        var parsed = statement(rows, new ParsedStatement.Summary(null, null, new BigDecimal("190.00"), new BigDecimal("50.00"), 5),
+                new StatementPeriod(LocalDate.of(2026,10,1), LocalDate.of(2026,10,31)));
+        var result = new StatementAnalysisPipeline().analyzeParsed(parsed);
+        assertTrue(result.reconciliationErrors().isEmpty());
+        var month = result.monthlyBreakdown().getFirst();
+        assertEquals(Status.COMPLETE, month.status());
+        amount("100.00", month.eligibleInflows());
+        amount("90.00", month.excludedCredits());
+        amount("50.00", month.excludedDebits());
+        amount("100.00", month.monthlyBalance());
+        assertEquals(5, result.transactions().size());
+    }
     static AnalysisResult analyze(String scenario) throws Exception {
         return new DefaultStatementAnalyzer().analyze(new AnalysisInput(
                 StatementPdfFixtures.financial(scenario), null, "MPESA", "finance-test"));

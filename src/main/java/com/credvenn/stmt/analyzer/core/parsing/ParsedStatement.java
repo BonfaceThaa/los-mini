@@ -11,7 +11,12 @@ import java.util.List;
 /** Unclassified, unreconciled drafts, never a financial assessment or persistence entity. */
 public record ParsedStatement(String correlationId, String parserVersion, Status status,
         StatementPeriod period, String currency, List<TransactionDraft> transactions,
-        List<RejectedRow> rejectedRows, List<Diagnostic> warnings, Summary summary) {
+        List<RejectedRow> rejectedRows, List<Diagnostic> warnings, Summary summary, int ignoredNonFinancialRows) {
+    public ParsedStatement(String correlationId, String parserVersion, Status status,
+            StatementPeriod period, String currency, List<TransactionDraft> transactions,
+            List<RejectedRow> rejectedRows, List<Diagnostic> warnings, Summary summary) {
+        this(correlationId, parserVersion, status, period, currency, transactions, rejectedRows, warnings, summary, 0);
+    }
     public ParsedStatement(String correlationId, String parserVersion, Status status,
             StatementPeriod period, String currency, List<TransactionDraft> transactions,
             List<RejectedRow> rejectedRows, List<Diagnostic> warnings) {
@@ -22,6 +27,7 @@ public record ParsedStatement(String correlationId, String parserVersion, Status
         transactions = List.copyOf(transactions);
         rejectedRows = List.copyOf(rejectedRows);
         warnings = List.copyOf(warnings);
+        if (ignoredNonFinancialRows < 0) throw new IllegalArgumentException("Ignored row count cannot be negative");
     }
     public enum Status { PARSED, REQUIRES_REVIEW }
     /** Optional statement-declared values; never inferred from parsed row totals. */

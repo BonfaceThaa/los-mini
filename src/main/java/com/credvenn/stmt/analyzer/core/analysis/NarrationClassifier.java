@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 
 /** Included-receipts policy; verification denotes policy acceptance, not employment evidence. */
 public final class NarrationClassifier {
-    public static final String VERSION = "narration-v4";
+    public static final String VERSION = "narration-v5";
     private static final Pattern PAYEE = Pattern.compile("\\b(?:TO|FROM(?:\\s+BUSINESS)?|BY)\\s+(\\d{5,8})(?!\\d)");
     private static final Set<String> LENDER_CREDITS = Set.of("3031389","546476","979988","4033285","3028197","733755");
     private static final Set<String> LENDER_DEBITS = Set.of("7034211","6010640","650880","333222","4087825","979988");
@@ -83,7 +83,7 @@ public final class NarrationClassifier {
         String payee=payeeMatcher.find()?payeeMatcher.group(1):"";
         boolean payment=direction==Direction.DEBIT && !starts(s,"PAY BILL CHARGE","PAY MERCHANT CHARGE","WITHDRAWAL CHARGE","CUSTOMER TRANSFER OF FUNDS CHARGE") && starts(s,"PAY BILL","MERCHANT PAYMENT","SMALL BUSINESS PAY BILL",
                 "CUSTOMER SEND MONEY TO MICRO SME BUSINESS","CUSTOMER PAYMENT TO SMALL BUSINESS");
-        boolean receipt=direction==Direction.CREDIT && starts(s,"BUSINESS PAYMENT FROM","SALARY PAYMENT FROM","FUNDS RECEIVED FROM BUSINESS");
+        boolean receipt=direction==Direction.CREDIT && starts(s,"BUSINESS PAYMENT FROM","SALARY PAYMENT FROM","FUNDS RECEIVED FROM BUSINESS", "SMALL BUSINESS PAYMENT TO CUSTOMER VIA API");
         var provider=LoanProviders.match(payee,s,payment);
         if(payment && provider!=null) {
             classified=repayment(direction,s,"LOAN_REPAYMENT","Repayment - other lender");
@@ -123,6 +123,7 @@ public final class NarrationClassifier {
         if (direction == Direction.CREDIT) {
             if (s.startsWith("OVERDRAFT OF CREDIT PARTY")) return excluded(direction,s,"OVERDRAFT_DISBURSEMENT","BORROWED_FUNDS","Loans","Disbursement - overdraft");
             if (s.startsWith("M-SHWARI LOAN DISBURSE")) return excluded(direction,s,"LOAN_DISBURSEMENT","BORROWED_FUNDS","Loans","Disbursement - M-Shwari");
+            if (s.equals("KCB M-PESA WITHDRAW") || s.equals("M-SHWARI WITHDRAW")) return excluded(direction,s,"SAVINGS_WITHDRAWAL","OWN_ASSET_TRANSFER","Transfers","Savings withdrawals");
             if (LENDER_CREDITS.contains(payee)) return excluded(direction,s,"LOAN_DISBURSEMENT","BORROWED_FUNDS","Loans","Disbursement - other lender");
             if (s.startsWith("UNIT TRUST WITHDRAW FROM") && s.contains("ZIIDI MMF")) return excluded(direction,s,"INVESTMENT_WITHDRAWAL","OWN_ASSET_TRANSFER","Transfers","Investment withdrawal");
             if (s.startsWith("REVERSAL")) return excluded(direction,s,"REVERSAL_CREDIT","REVERSAL","Adjustments","Reversal");
@@ -134,8 +135,9 @@ public final class NarrationClassifier {
             if (s.startsWith("OFFNET B2C TRANSFER")) return income(direction,s,"OFFNET_RECEIPT","OTHER_NETWORK_RECEIPT","Other-network receipts");
             if (s.startsWith("RECEIVE INTERNATIONAL ZERO RATED TRANSFER")) return income(direction,s,"INTERNATIONAL_REMITTANCE","REMITTANCE","International remittances");
             if (s.startsWith("PROMOTION PAYMENT FROM")) return income(direction,s,"PROMOTION_PAYMENT","PROMOTION_COMMISSION","Promotions and commissions");
-            if (starts(s,"MERCHANT CUSTOMER PAYMENT FROM","CUSTOMER PAYMENT TO SMALL BUSINESS FROM")) return income(direction,s,"MERCHANT_BUSINESS_RECEIPT","BUSINESS_RECEIPT","Merchant and small-business receipts");
+            if (starts(s,"MERCHANT CUSTOMER PAYMENT FROM","CUSTOMER PAYMENT TO SMALL BUSINESS FROM","SMALL BUSINESS PAYMENT TO CUSTOMER VIA API")) return income(direction,s,"MERCHANT_BUSINESS_RECEIPT","BUSINESS_RECEIPT","Merchant and small-business receipts");
         } else {
+            if (s.equals("KCB M-PESA DEPOSIT") || s.equals("M-SHWARI DEPOSIT")) return excluded(direction,s,"SAVINGS_DEPOSIT","OWN_ASSET_TRANSFER","Transfers","Savings deposits");
             if (s.startsWith("OD LOAN REPAYMENT TO")) return repayment(direction,s,"OVERDRAFT_REPAYMENT","Repayment - overdraft");
             if (starts(s,"M-SHWARI LOAN REPAYMENT","TIMIZA LOAN REPAYMENT")) return repayment(direction,s,"LOAN_REPAYMENT","Repayment - other lender");
             if (s.startsWith("KCB M-PESA LOAN REPAYMENT")) return repayment(direction,s,"LOAN_REPAYMENT","Repayment - KCB M-Pesa");

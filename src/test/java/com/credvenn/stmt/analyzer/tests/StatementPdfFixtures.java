@@ -13,6 +13,19 @@ public final class StatementPdfFixtures {
     private static final float[] X = {20, 90, 190, 440, 510, 570, 650};
     private StatementPdfFixtures() { }
 
+    public static byte[] zeroLoanRequest(String narration, String status, String paidIn, String withdrawn) throws Exception {
+        try (var doc = new PDDocument()) {
+            var p = new PDPage(new PDRectangle(792,612)); doc.addPage(p);
+            String[] metadata = {"M-PESA STATEMENT", "Statement Period: 2026-10-01 to 2026-10-31", "Currency: KES",
+                    "Opening Balance: 0.00", "Closing Balance: 100.00", "Total Credits: 100.00", "Total Debits: 0.00", "Transaction Count: 2"};
+            float y=590; for (var line:metadata) { text(doc,p,20,y,line); y-=15; }
+            row(doc,p,450,"Receipt No.","Completion Time","Details","Transaction Status","Paid In","Withdrawn","Balance");
+            row(doc,p,430,"RECEIPT1","2026-10-05 10:00:00","Funds received from - SYN","Completed","100.00","-","100.00");
+            row(doc,p,410,"LOANREQ","2026-10-06 10:00:00",narration,status,paidIn,withdrawn,"100.00");
+            text(doc,p,20,20,"Page 1 of 1"); var out=new ByteArrayOutputStream(); doc.save(out); return out.toByteArray();
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         Path path = Path.of(args.length == 0 ? "analyzer-tests/target/fixtures/mpesa-table-v1.pdf" : args[0]);
         Files.createDirectories(path.toAbsolutePath().getParent());

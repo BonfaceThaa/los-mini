@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Exact-cent checks. Keeps every row; repeated references are review errors, not deletions. */
 public final class StatementReconciler {
-    public static final String VERSION = "reconciliation-v8";
+    public static final String VERSION = "reconciliation-v9";
     private final int maxMismatches;
     private final BigDecimal maxDiscrepancy;
     public StatementReconciler() { this(1, new BigDecimal("100.00")); }
@@ -55,7 +55,7 @@ public final class StatementReconciler {
         boolean completeChain = balances.completeChain();
         compare(summary.totalCredits(), credits, "CREDIT_TOTAL_MISMATCH", errors);
         compare(summary.totalDebits(), debits, "DEBIT_TOTAL_MISMATCH", errors);
-        if (summary.transactionCount() != null && summary.transactionCount() != parsed.transactions().size()) {
+        if (summary.transactionCount() != null && summary.transactionCount() != parsed.transactions().size() + parsed.ignoredNonFinancialRows()) {
             errors.add(issue("TRANSACTION_COUNT_MISMATCH", null));
         }
         if (summary.openingBalance() != null && summary.closingBalance() != null) {
@@ -132,6 +132,7 @@ public final class StatementReconciler {
         if (row.direction() != Direction.DEBIT) return false;
         String text = NarrationClassifier.normalize(row.rawNarration());
         return text.equals("AIRTIME PURCHASE WITH FULIZA")
+                || text.startsWith("CUSTOMER BUNDLE PURCHASE WITH FULIZA ")
                 || text.startsWith("MERCHANT PAYMENT FULIZA M-PESA")
                 || text.startsWith("CUSTOMER SEND MONEY TO MICRO SME BUSINESS WITH FULIZA")
                 || text.matches("PAY BILL(?: ONLINE)? FULIZA M-PESA(?: .*|$)")

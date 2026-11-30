@@ -24,6 +24,11 @@ class IncludedReceiptsTest {
         "CREDIT|Promotion Payment from 3033815 - SYN|Income|Promotions and commissions|PROMOTION_PAYMENT|ELIGIBLE",
         "CREDIT|Merchant Customer Payment from 9541476 - SYN|Income|Merchant and small-business receipts|MERCHANT_BUSINESS_RECEIPT|ELIGIBLE",
         "CREDIT|Customer Payment to Small Business from - SYN|Income|Merchant and small-business receipts|MERCHANT_BUSINESS_RECEIPT|ELIGIBLE",
+        "CREDIT|Small Business Payment to Customer via API from - SYN|Income|Merchant and small-business receipts|MERCHANT_BUSINESS_RECEIPT|ELIGIBLE",
+        "CREDIT|KCB M-PESA Withdraw|Transfers|Savings withdrawals|SAVINGS_WITHDRAWAL|INELIGIBLE",
+        "CREDIT|M-Shwari Withdraw|Transfers|Savings withdrawals|SAVINGS_WITHDRAWAL|INELIGIBLE",
+        "DEBIT|KCB M-PESA Deposit|Transfers|Savings deposits|SAVINGS_DEPOSIT|INELIGIBLE",
+        "DEBIT|M-Shwari Deposit|Transfers|Savings deposits|SAVINGS_DEPOSIT|INELIGIBLE",
         "CREDIT|Salary Payment from 546476 - SYN via API|Loans|Disbursement - other lender|LOAN_DISBURSEMENT|INELIGIBLE",
         "CREDIT|Business Payment from 979988 - SYN via API|Loans|Disbursement - other lender|LOAN_DISBURSEMENT|INELIGIBLE",
         "CREDIT|Funds received from Business 3031389 - SYN|Loans|Disbursement - other lender|LOAN_DISBURSEMENT|INELIGIBLE",
@@ -89,7 +94,7 @@ class IncludedReceiptsTest {
                 var expected=getClass().getResourceAsStream("/fixtures/included-receipts.expected.json")) {
             assertNotNull(pdf);assertNotNull(expected);
             var result=new DefaultStatementAnalyzer().analyze(new AnalysisInput(pdf.readAllBytes(),null,"MPESA","new-policy"));
-            assertEquals(Status.COMPLETE,result.status());assertEquals("narration-v4",result.versions().classificationVersion());
+            assertEquals(Status.COMPLETE,result.status());assertEquals("narration-v5",result.versions().classificationVersion());
             assertEquals("balance-v12",result.versions().metricPolicyVersion());
             assertEquals(new String(expected.readAllBytes(),StandardCharsets.UTF_8).strip(),AnalysisSmokeRunner.metricsProjection(result));
             var calculation=result.monthlyBreakdown().getFirst().incomeCalculation();

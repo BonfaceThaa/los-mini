@@ -39,13 +39,26 @@ class SharedReceiptRulesTest {
         assertTrue(r.reconciled());assertFalse(duplicate(r));
     }
     @ParameterizedTest @ValueSource(strings={
-        "Airtime Purchase with Fuliza", "Merchant Payment Fuliza M-Pesa to SYN", "Merchant Payment Fuliza M-Pesa Online to SYN",
+        "Airtime Purchase with Fuliza", "Customer Bundle Purchase with Fuliza to SYN", "Merchant Payment Fuliza M-Pesa to SYN", "Merchant Payment Fuliza M-Pesa Online to SYN",
         "Customer Send Money to Micro SME Business with Fuliza MPesa to - SYN",
         "Pay Bill Fuliza M-Pesa to SYN", "Pay Bill Online Fuliza M-Pesa to SYN",
         "Customer Transfer Fuliza MPesa to - SYN", "Customer Withdrawal at Agent Till with Fuliza to SYN"})
     void overdraftFollowedByFulizaDebitIsAnAllowedSharedReceipt(String details) {
         var r=reconcile(List.of(row("advance","REF",Direction.CREDIT,"20.00","100.00","OverDraft of Credit Party",0),row("payment","REF",Direction.DEBIT,"20.00","80.00",details,0)));
         assertTrue(r.reconciled());assertFalse(duplicate(r));
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void bundlePairSupportsPartialFundingInEitherOrder(boolean debitFirst) {
+        var advance=row("advance","REF",Direction.CREDIT,"32.94","210.00","OverDraft of Credit Party",0);
+        var debit=row("payment","REF",Direction.DEBIT,"210.00","0.00","Customer Bundle Purchase with Fuliza to SYN",0);
+        var rows=debitFirst?List.of(debit,advance):List.of(advance,debit);
+        var parsed=FinancialAnalysisTest.statement(rows,new ParsedStatement.Summary(new BigDecimal("177.06"),BigDecimal.ZERO,
+                new BigDecimal("32.94"),new BigDecimal("210.00"),2),
+                new StatementPeriod(LocalDate.of(2026,10,1),LocalDate.of(2026,10,31)));
+        var result=new StatementAnalysisPipeline().analyzeParsed(parsed);
+        assertTrue(result.reconciliationErrors().isEmpty());
+        assertEquals(2,result.transactions().size());
+        assertEquals("MOBILE_DATA_PURCHASE",result.transactions().stream().filter(t->t.direction()==Direction.DEBIT).findFirst().orElseThrow().classification().transactionType());
     }
     @ParameterizedTest @ValueSource(booleans={false,true})
     void airtimePairPreservesClassificationAndSurplusInEitherOrder(boolean debitFirst) {

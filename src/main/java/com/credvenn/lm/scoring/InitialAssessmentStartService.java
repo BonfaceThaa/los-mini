@@ -15,6 +15,8 @@ public class InitialAssessmentStartService {
     private final AssessmentSnapshotService snapshots;
     private final StatementAnalysisRepository statements;
     private final QuestionnaireAssessmentService questionnaires;
+    private final StatementFactorAssessmentService statementFactors;
+    private final CombinedAssessmentService combined;
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public String start(String tenantId, String applicationId, String analysisId) {
@@ -25,6 +27,8 @@ public class InitialAssessmentStartService {
             throw new ConflictException("A completed internal statement extraction is required");
         String snapshotId = snapshots.captureInitial(tenantId, applicationId, analysisId, "initial:" + analysisId);
         questionnaires.calculateAndStore(tenantId, snapshotId);
+        statementFactors.calculateAndStore(tenantId, snapshotId);
+        combined.calculateAndStore(tenantId, snapshotId);
         return snapshotId;
     }
 }
