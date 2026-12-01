@@ -78,6 +78,7 @@ class InternalMpesaCompletionServiceTest {
         analysis.setSourceDocumentId("doc-1");
         analysis.setProvider("INTERNAL_MPESA");
         analysis.setStatus(StatementAnalysisStatus.IN_PROGRESS);
+        when(repository.findByIdAndTenantId("analysis-1", "tenant-1")).thenReturn(Optional.of(analysis));
         return analysis;
     }
 }

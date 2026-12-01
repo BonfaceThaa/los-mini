@@ -72,7 +72,7 @@ public class StatementAnalysisService {
             String actor,
             String simulateOutcome) {
         try (LoggingContext.Scope ignored = LoggingContext.withTenantAndApplication(tenantId, applicationId)) {
-            LoanRequestApplication application = applicationService.getRequired(tenantId, applicationId);
+            LoanRequestApplication application = applicationService.getRequiredForUpdate(tenantId, applicationId);
             assertStatementAnalysisAllowed(application);
             var document = documentService.getRequired(tenantId, documentId);
             if (!document.getApplicationId().equals(applicationId)) {
@@ -98,6 +98,7 @@ public class StatementAnalysisService {
             analysis.setApplicationId(applicationId);
             analysis.setSourceDocumentId(documentId);
             analysis.setProvider(providerCode);
+            analysis.setScoringWorkflowEnabled("INTERNAL_MPESA".equals(providerCode));
             analysis.setStatus(StatementAnalysisStatus.PENDING);
             if ("INTERNAL_MPESA".equals(providerCode)) {
                 statementEligibility.captureForSubmission(tenantId, analysis);
@@ -151,7 +152,7 @@ public class StatementAnalysisService {
             String actor,
             StatementDtos.ManualStatementPassRequest request) {
         try (LoggingContext.Scope ignored = LoggingContext.withTenantAndApplication(tenantId, applicationId)) {
-            applicationService.getRequired(tenantId, applicationId);
+            applicationService.getRequiredForUpdate(tenantId, applicationId);
             if (statementAnalysisRepository.existsByTenantIdAndApplicationIdAndStatusIn(tenantId, applicationId, Set.of(
                     StatementAnalysisStatus.PENDING,
                     StatementAnalysisStatus.IN_PROGRESS))) {

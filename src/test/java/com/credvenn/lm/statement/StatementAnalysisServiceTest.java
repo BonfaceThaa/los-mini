@@ -183,6 +183,7 @@ class StatementAnalysisServiceTest {
         ArgumentCaptor<StatementAnalysis> analysisCaptor = ArgumentCaptor.forClass(StatementAnalysis.class);
         verify(context.statementAnalysisRepository).save(analysisCaptor.capture());
         assertEquals("CLADFY", analysisCaptor.getValue().getProvider());
+        assertFalse(analysisCaptor.getValue().isScoringWorkflowEnabled());
         ArgumentCaptor<StatementAnalysisRequestedEvent> eventCaptor = ArgumentCaptor.forClass(StatementAnalysisRequestedEvent.class);
         verify(context.applicationEventPublisher).publishEvent(eventCaptor.capture());
         StatementAnalysisRequestedEvent event = eventCaptor.getValue();
@@ -191,6 +192,21 @@ class StatementAnalysisServiceTest {
         assertEquals("doc-1", event.documentId());
         assertEquals("analysis-1", event.analysisId());
         assertEquals("officer", event.actor());
+    }
+    @Test
+    void newInternalSubmissionEnablesInitialScoringWorkflow() {
+        TestContext context = new TestContext();
+        when(context.applicationService.getRequired("tenant-1", "app-1")).thenReturn(application("app-1", ApplicationStatus.STATEMENT_PENDING));
+        var document = new com.credvenn.lm.document.ApplicationDocument();
+        document.setApplicationId("app-1");
+        when(context.documentService.getRequired("tenant-1", "doc-1")).thenReturn(document);
+        when(context.statementProviderRegistry.providerForTenant("tenant-1")).thenReturn("INTERNAL_MPESA");
+        when(context.statementAnalysisRepository.save(any(StatementAnalysis.class))).thenAnswer(inv -> inv.getArgument(0));
+        context.service.run("tenant-1", "app-1", "doc-1", "officer", null);
+        ArgumentCaptor<StatementAnalysis> captor = ArgumentCaptor.forClass(StatementAnalysis.class);
+        verify(context.statementAnalysisRepository).save(captor.capture());
+        assertEquals("INTERNAL_MPESA", captor.getValue().getProvider());
+        org.junit.jupiter.api.Assertions.assertTrue(captor.getValue().isScoringWorkflowEnabled());
     }
     @Test
     void getReturnsReviewOnlyWhenManualApprovalExistsWithoutProviderAnalysis() {
@@ -346,5 +362,9 @@ class StatementAnalysisServiceTest {
                 applicationStatementOtpService,
                 objectMapper,
                 eligibility);
+        private TestContext() {
+            when(applicationService.getRequiredForUpdate(anyString(), anyString())).thenAnswer(inv ->
+                    applicationService.getRequired(inv.getArgument(0), inv.getArgument(1)));
+        }
     }
 }

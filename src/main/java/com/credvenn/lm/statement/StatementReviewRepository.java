@@ -12,4 +12,6 @@ public interface StatementReviewRepository extends JpaRepository<StatementReview
     Optional<StatementReview> findFirstByStatementAnalysisIdOrderByCreatedAtDesc(String statementAnalysisId);
 
     Optional<StatementReview> findFirstByTenantIdAndStatementAnalysisIdOrderByCreatedAtDesc(String tenantId, String statementAnalysisId);
+
+    boolean existsByTenantIdAndStatementAnalysisIdAndDecisionSource(String tenantId, String statementAnalysisId, StatementReviewSource source);
 }

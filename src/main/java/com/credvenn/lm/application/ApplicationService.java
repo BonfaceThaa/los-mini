@@ -612,6 +612,12 @@ public class ApplicationService {
                 .orElseThrow(() -> new NotFoundException("Loan request application not found"));
     }
 
+    @Transactional
+    public LoanRequestApplication getRequiredForUpdate(String tenantId, String applicationId) {
+        return applicationRepository.findForLogbookUpdateByTenantIdAndId(tenantId, applicationId)
+                .orElseThrow(() -> new NotFoundException("Loan request application not found"));
+    }
+
     private List<LoanProductMapping> getEligibleProductsInternal(LoanRequestApplication application) {
         if (!assessOfferReadiness(application).offersReady()) {
             return List.of();

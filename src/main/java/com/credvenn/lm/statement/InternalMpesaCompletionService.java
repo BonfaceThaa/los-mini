@@ -33,6 +33,7 @@ public class InternalMpesaCompletionService {
 
     @Transactional
     public void complete(String tenantId, String analysisId, String actor, AnalysisResult result, String otpId) {
+        lockApplication(tenantId, analysisId);
         var billingWork = billing.lockForAnalysis(tenantId, analysisId);
         StatementAnalysis analysis = billingWork.analysis();
         if (analysis.getStatus() != StatementAnalysisStatus.IN_PROGRESS) return;
@@ -65,6 +66,7 @@ public class InternalMpesaCompletionService {
 
     @Transactional
     public void fail(String tenantId, String analysisId, String actor, String code, String otpId) {
+        lockApplication(tenantId, analysisId);
         StatementAnalysis analysis = getForUpdate(tenantId, analysisId);
         if (analysis.getStatus() != StatementAnalysisStatus.IN_PROGRESS) return;
         analysis.setStatementOtpId(otpId);
@@ -93,5 +95,11 @@ public class InternalMpesaCompletionService {
     private StatementAnalysis getForUpdate(String tenantId, String analysisId) {
         return repository.findForSubmissionUpdate(analysisId, tenantId)
                 .orElseThrow(() -> new NotFoundException("Statement analysis not found"));
+    }
+
+    private void lockApplication(String tenantId, String analysisId) {
+        var analysis = repository.findByIdAndTenantId(analysisId, tenantId)
+                .orElseThrow(() -> new NotFoundException("Statement analysis not found"));
+        applications.getRequiredForUpdate(tenantId, analysis.getApplicationId());
     }
 }

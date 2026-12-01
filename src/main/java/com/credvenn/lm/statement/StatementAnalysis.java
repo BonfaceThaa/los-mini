@@ -77,6 +77,12 @@ public class StatementAnalysis extends AuditableEntity {
     @Column(name = "raw_provider_response", columnDefinition = "LONGTEXT")
     private String rawProviderResponse;
 
+    @Column(name = "scoring_workflow_enabled", nullable = false)
+    private boolean scoringWorkflowEnabled;
+
+    public boolean isScoringWorkflowEnabled() { return scoringWorkflowEnabled; }
+    public void setScoringWorkflowEnabled(boolean value) { scoringWorkflowEnabled = value; }
+
     @Column(name = "next_status_check_at")
     private Instant nextStatusCheckAt;
 

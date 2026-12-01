@@ -11,18 +11,21 @@ class InitialAssessmentStartServiceTest {
     @Test void onlyStartsAfterInternalExtractionAndUsesStableRequestKey() {
         var snapshots = mock(AssessmentSnapshotService.class);
         var statements = mock(StatementAnalysisRepository.class);
+        var applications = mock(com.credvenn.lm.application.ApplicationService.class);
         var analysis = new StatementAnalysis(); analysis.setApplicationId("app"); analysis.setProvider("INTERNAL_MPESA");
         analysis.setStatus(StatementAnalysisStatus.MANUAL_REVIEW_REQUIRED);
-        when(statements.findByIdAndTenantId("analysis", "tenant")).thenReturn(Optional.of(analysis));
+        when(statements.findForSubmissionUpdate("analysis", "tenant")).thenReturn(Optional.of(analysis));
         when(snapshots.captureInitial("tenant", "app", "analysis", "initial:analysis")).thenReturn("snapshot");
         var questionnaires = mock(QuestionnaireAssessmentService.class);
         var statementFactors = mock(StatementFactorAssessmentService.class);
         var combined = mock(CombinedAssessmentService.class);
-        var service = new InitialAssessmentStartService(snapshots, statements, questionnaires, statementFactors, combined);
+        var workflow = mock(InitialAssessmentWorkflowService.class);
+        var service = new InitialAssessmentStartService(snapshots, applications, statements, questionnaires, statementFactors, combined, workflow);
         assertEquals("snapshot", service.start("tenant", "app", "analysis"));
         verify(questionnaires).calculateAndStore("tenant", "snapshot");
         verify(statementFactors).calculateAndStore("tenant", "snapshot");
         verify(combined).calculateAndStore("tenant", "snapshot");
+        verify(workflow).apply("tenant", "app", "analysis", "snapshot");
         analysis.setStatus(StatementAnalysisStatus.PROCESSING_FAILED);
         assertThrows(ConflictException.class, () -> service.start("tenant", "app", "analysis"));
         verify(snapshots, times(1)).captureInitial("tenant", "app", "analysis", "initial:analysis");

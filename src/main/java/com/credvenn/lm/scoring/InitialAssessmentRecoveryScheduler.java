@@ -39,7 +39,10 @@ public class InitialAssessmentRecoveryScheduler {
                                       WHERE s.tenant_id = a.tenant_id AND s.request_key = CONCAT('initial:', a.id))
                            OR NOT EXISTS (SELECT 1 FROM scoring_assessment_snapshots s
                                       JOIN scoring_combined_results r ON r.tenant_id = s.tenant_id AND r.assessment_snapshot_id = s.id
-                                      WHERE s.tenant_id = a.tenant_id AND s.request_key = CONCAT('initial:', a.id)))
+                                      WHERE s.tenant_id = a.tenant_id AND s.request_key = CONCAT('initial:', a.id))
+                           OR (a.scoring_workflow_enabled = TRUE AND NOT EXISTS (SELECT 1 FROM scoring_assessment_snapshots s
+                                      JOIN scoring_workflow_decisions d ON d.tenant_id = s.tenant_id AND d.assessment_snapshot_id = s.id
+                                      WHERE s.tenant_id = a.tenant_id AND s.request_key = CONCAT('initial:', a.id))))
                     ORDER BY a.created_at ASC LIMIT 25
                     """, (rs, row) -> new String[] { rs.getString(1), rs.getString(2) }, tenantId);
                 for (var candidate : candidates) {

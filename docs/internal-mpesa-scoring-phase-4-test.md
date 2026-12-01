@@ -1,6 +1,6 @@
 # Phase 4: combined INTERNAL_MPESA assessment
 
-Phase 4 calculates and persists a combined score from the two component results and the immutable scorecard captured for the initial assessment. It does not change CLADFY, billing, review records, application workflow or the statement-analysis HTTP response. In particular, `analysis.creditScore`, `analysis.riskTier` and `analysis.recommendation` do not yet show the combined assessment; workflow and API exposure are later phases. An `APPROVE` here is a calculated recommendation, not a loan approval.
+Phase 4 calculates and persists a combined score from the two component results and the immutable scorecard captured for the initial assessment. Phase 5 applies the recommendation to eligible new INTERNAL_MPESA analyses; see `internal-mpesa-scoring-phase-5-test.md`. Detailed combined-score API exposure remains a later phase: `analysis.creditScore` and `analysis.riskTier` do not yet show this result. An `APPROVE` here means the statement check passed; it is not a loan approval.
 
 ## Rules
 
