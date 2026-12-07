@@ -4,6 +4,7 @@ import com.credvenn.stmt.analyzer.core.AnalysisResult;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -46,6 +47,27 @@ final class InternalStatementResultMapper {
                 averages.averageSpending(), averages.averageMonthlyBalance());
     }
 
+    static StatementDtos.MonthlyRepaymentCapacityResponse monthlyRepaymentCapacity(AnalysisResult result) {
+        if (result == null || !result.reconciliationErrors().isEmpty()) return null;
+        var usable = result.monthlyBreakdown().stream()
+                .filter(month -> month.coverageStatus() == AnalysisResult.CoverageStatus.COMPLETE
+                        && month.status() != AnalysisResult.Status.UNDETERMINED && month.monthlyBalance() != null)
+                .sorted(java.util.Comparator.comparing(AnalysisResult.MonthlyMetrics::monthlyBalance)
+                        .thenComparing(AnalysisResult.MonthlyMetrics::month))
+                .toList();
+        if (usable.isEmpty()) return null;
+        var selected = usable.subList(0, (usable.size() + 1) / 2);
+        BigDecimal total = selected.stream().map(AnalysisResult.MonthlyMetrics::monthlyBalance)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        BigDecimal multiplier = new BigDecimal("0.60");
+        BigDecimal average = total.divide(BigDecimal.valueOf(selected.size()), 8, RoundingMode.HALF_UP);
+        BigDecimal capacity = total.multiply(multiplier).divide(BigDecimal.valueOf(selected.size()), 2, RoundingMode.HALF_UP)
+                .max(new BigDecimal("0.00"));
+        return new StatementDtos.MonthlyRepaymentCapacityResponse(result.currency(), capacity, multiplier,
+                average.setScale(2, RoundingMode.HALF_UP), usable.size(), selected.stream()
+                        .map(month -> new StatementDtos.RepaymentCapacityMonth(month.month(), month.monthlyBalance())).toList());
+    }
+
     static List<StatementDtos.MonthlyMetricResponse> monthlyMetrics(AnalysisResult result) {
         if (result == null) return null;
         return result.monthlyBreakdown().stream().map(month -> new StatementDtos.MonthlyMetricResponse(
@@ -53,14 +75,23 @@ final class InternalStatementResultMapper {
                 month.verifiedInflows(), month.eligibleInflows(), month.eligibleDebtPayments(), month.eligibleSpending(),
                 month.excludedCredits(), month.excludedDebits(), month.unresolvedCredits(), month.unresolvedDebits(),
                 month.monthlyBalance(), month.netCashMovement(), month.openingBalance(), month.closingBalance(),
+                month.incomeCalculation() == null ? null : month.incomeCalculation().savingsTotal(),
+                month.incomeCalculation() == null ? null : month.incomeCalculation().monthlySurplusBeforeSavings(),
+                month.incomeCalculation() == null ? null : month.incomeCalculation().monthlySurplusAfterSavings(),
                 month.warnings(), month.incomeCalculation())).toList();
     }
 
     static StatementDtos.StatementQualityResponse quality(AnalysisResult result) {
         if (result == null) return null;
         var versions = result.versions();
+        var codes = result.warnings().stream().map(AnalysisResult.Diagnostic::code).collect(java.util.stream.Collectors.toSet());
+        String balanceCheck = codes.contains("RUNNING_BALANCE_NOT_PERFORMED") ? "NOT_PERFORMED"
+                : codes.contains("RUNNING_BALANCE_WARNING_ONLY") ? "WARNING_ONLY" : "HISTORICAL_POLICY";
+        String totalsCheck = codes.contains("PRINTED_TOTALS_MATCHED") ? "MATCHED"
+                : codes.contains("PRINTED_TOTALS_MISMATCH") ? "MISMATCH"
+                : codes.contains("PRINTED_TOTALS_UNAVAILABLE") ? "UNAVAILABLE" : "UNKNOWN";
         return new StatementDtos.StatementQualityResponse(result.status(), result.parsingConfidence(), result.warnings(),
-                result.reconciliationErrors(), versions.parserVersion(), versions.classificationVersion(), versions.metricPolicyVersion());
+                result.reconciliationErrors(), versions.parserVersion(), versions.classificationVersion(), versions.metricPolicyVersion(), balanceCheck, totalsCheck);
     }
 
     static StatementDtos.CategorySummaryResponse categories(String analysisId, AnalysisResult result) {

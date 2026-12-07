@@ -1,6 +1,6 @@
 # Phase 4: combined INTERNAL_MPESA assessment
 
-Phase 4 calculates and persists a combined score from the two component results and the immutable scorecard captured for the initial assessment. Phase 5 applies the recommendation to eligible new INTERNAL_MPESA analyses; see `internal-mpesa-scoring-phase-5-test.md`. Detailed combined-score API exposure remains a later phase: `analysis.creditScore` and `analysis.riskTier` do not yet show this result. An `APPROVE` here means the statement check passed; it is not a loan approval.
+Phase 4 calculates and persists a combined score from the two component results and the immutable scorecard captured for the initial assessment. Phase 5 applies the recommendation to eligible new INTERNAL_MPESA analyses; see `internal-mpesa-scoring-phase-5-test.md`. Phase 6 exposes a sanitized scoring summary through the statement-analysis endpoint. An `APPROVE` here means the statement check passed; it is not a loan approval.
 
 ## Rules
 

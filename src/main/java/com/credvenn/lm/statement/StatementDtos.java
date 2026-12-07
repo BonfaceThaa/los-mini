@@ -64,8 +64,19 @@ public final class StatementDtos {
             @JsonInclude(JsonInclude.Include.NON_NULL) List<MonthlyMetricResponse> monthlyMetrics,
             @JsonInclude(JsonInclude.Include.NON_NULL) CategorySummaryResponse categories,
             @JsonInclude(JsonInclude.Include.NON_NULL) StatementQualityResponse quality,
-            @JsonInclude(JsonInclude.Include.NON_NULL) com.credvenn.lm.subscription.StatementBillingStatus billingStatus) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) com.credvenn.lm.subscription.StatementBillingStatus billingStatus,
+            @JsonInclude(JsonInclude.Include.NON_NULL) MonthlyRepaymentCapacityResponse monthlyRepaymentCapacity) {
+        public StatementProviderAnalysisResponse withInternalScore(Integer score, String tier) {
+            return new StatementProviderAnalysisResponse(id, applicationId, provider, status, sourceDocumentId,
+                    averageMonthlyInflow, averageMonthlyOutflow, affordabilityScore, score, tier, recommendation,
+                    summary, lastAnalyzedOn, totalIn, totalOut, loans, transactions, createdAt, updatedAt,
+                    statement, monthlySummary, monthlyMetrics, categories, quality, billingStatus, monthlyRepaymentCapacity);
+        }
     }
+
+    public record MonthlyRepaymentCapacityResponse(String currency, BigDecimal amount, BigDecimal multiplier,
+            BigDecimal averageSelectedSurplus, int usableMonthCount, List<RepaymentCapacityMonth> selectedMonths) { }
+    public record RepaymentCapacityMonth(YearMonth month, BigDecimal monthlySurplus) { }
 
     public record StatementSummaryResponse(String currency, LocalDate periodStart, LocalDate periodEnd,
             int transactionCount, int rejectedRowCount, BigDecimal totalInflow, BigDecimal totalOutflow) { }
@@ -80,6 +91,7 @@ public final class StatementDtos {
             BigDecimal eligibleSpending, BigDecimal excludedCredits, BigDecimal excludedDebits,
             BigDecimal unresolvedCredits, BigDecimal unresolvedDebits, BigDecimal monthlyBalance,
             BigDecimal netCashMovement, BigDecimal openingBalance, BigDecimal closingBalance,
+            BigDecimal savingsTotal, BigDecimal monthlySurplusBeforeSavings, BigDecimal monthlySurplusAfterSavings,
             List<AnalysisResult.Diagnostic> warnings, AnalysisResult.IncomeCalculation incomeCalculation) { }
 
     public record CategorySummaryResponse(String statementAnalysisId, String currency, long totalTransactionCount,
@@ -92,7 +104,8 @@ public final class StatementDtos {
     public record LoanRepaymentProviderResponse(String loanProvider, long transactionCount, BigDecimal totalRepaid) { }
     public record StatementQualityResponse(AnalysisResult.Status status, BigDecimal parsingConfidence,
             List<AnalysisResult.Diagnostic> warnings, List<AnalysisResult.Diagnostic> reconciliationErrors,
-            String parserVersion, String classificationVersion, String metricPolicyVersion) { }
+            String parserVersion, String classificationVersion, String metricPolicyVersion,
+            String runningBalanceCheck, String printedTotalsCheck) { }
 
     @Schema(name = "StatementReviewResponse")
     public record StatementReviewResponse(
@@ -113,9 +126,10 @@ public final class StatementDtos {
             StatementProviderAnalysisResponse analysis,
             StatementReviewResponse review,
             StatementEffectiveOutcome effectiveOutcome,
-            @JsonInclude(JsonInclude.Include.NON_NULL) com.credvenn.lm.scoring.QuestionnaireAssessmentQuery.Response questionnaireAssessment) {
+            @JsonInclude(JsonInclude.Include.NON_NULL) com.credvenn.lm.scoring.QuestionnaireAssessmentQuery.Response questionnaireAssessment,
+            @JsonInclude(JsonInclude.Include.NON_NULL) com.credvenn.lm.scoring.CombinedAssessmentQuery.Response scoringAssessment) {
         public StatementAssessmentResponse(StatementProviderAnalysisResponse analysis, StatementReviewResponse review, StatementEffectiveOutcome effectiveOutcome) {
-            this(analysis, review, effectiveOutcome, null);
+            this(analysis, review, effectiveOutcome, null, null);
         }
     }
 

@@ -154,7 +154,8 @@ public record AnalysisResult(
     public record CategoryAmount(String mainCategory, String subCategory, CalculationRole role,
             BigDecimal amount, int transactionCount) { }
     public record IncomeCalculation(String formula, BigDecimal includedReceipts, BigDecimal loanRepayments,
-            BigDecimal spending, BigDecimal monthlySurplus, List<CategoryAmount> categoryBreakdown) {
+            BigDecimal spending, BigDecimal monthlySurplus, List<CategoryAmount> categoryBreakdown,
+            BigDecimal savingsTotal, BigDecimal monthlySurplusBeforeSavings, BigDecimal monthlySurplusAfterSavings) {
         public IncomeCalculation { categoryBreakdown = List.copyOf(categoryBreakdown); }
     }
 

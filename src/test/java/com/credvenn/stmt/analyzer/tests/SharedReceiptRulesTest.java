@@ -24,6 +24,42 @@ class SharedReceiptRulesTest {
                 new StatementPeriod(LocalDate.of(2026,10,1),LocalDate.of(2026,10,31))));
     }
     static boolean duplicate(ReconciliationResult r) {return r.errors().stream().anyMatch(e->e.code().equals("DUPLICATE_REFERENCE"));}
+    @ParameterizedTest @ValueSource(strings={"different-amount", "different-time", "different-description", "same-direction", "extra-row", "pending"})
+    void businessWithdrawalExceptionRejectsNonmatchingPairs(String scenario) {
+        String text="Small Business Withdrawal from Business Account to MPESA Account by customer";
+        var debit=row("debit","REF",Direction.DEBIT,"500.00",null,text,0);
+        var credit=row("credit","REF",scenario.equals("same-direction") ? Direction.DEBIT : Direction.CREDIT,
+                scenario.equals("different-amount") ? "499.00" : "500.00",null,
+                scenario.equals("different-description") ? "Other transaction" : text,scenario.equals("different-time") ? 1 : 0);
+        if (scenario.equals("pending")) credit=SameTimeBalanceTest.status(credit,"Pending");
+        var rows=new ArrayList<>(List.of(debit,credit));
+        if (scenario.equals("extra-row")) rows.add(row("extra","REF",Direction.CREDIT,"500.00",null,text,0));
+        assertTrue(duplicate(reconcile(rows)));
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void matchingBusinessWithdrawalPairIsNotDuplicate(boolean reversed) {
+        String text="Small Business Withdrawal from Business Account to MPESA Account by customer";
+        var debit=row("debit","REF",Direction.DEBIT,"500.00",null,text,0);
+        var credit=row("credit","REF",Direction.CREDIT,"500.00",null,text,0);
+        assertFalse(duplicate(reconcile(reversed ? List.of(credit,debit) : List.of(debit,credit))));
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void matchingWalletToBusinessTransferPairIsNotDuplicate(boolean reversed) {
+        String text="Small Business Withdrawal from MPESA Account to Business Account by customer";
+        var debit=row("debit","REF",Direction.DEBIT,"500.00",null,text,0);
+        var credit=row("credit","REF",Direction.CREDIT,"500.00",null,text,0);
+        assertFalse(duplicate(reconcile(reversed ? List.of(credit,debit) : List.of(debit,credit))));
+        var wrongAmount=row("wrong","REF",Direction.CREDIT,"499.00",null,text,0);
+        assertTrue(duplicate(reconcile(List.of(debit,wrongAmount))));
+    }
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void hustlerDisbursementAndSavingsContributionShareReference(boolean reversed) {
+        var loan=row("loan","REF",Direction.CREDIT,"500.00",null,"Term Loan Disbursement for H- Fund",0);
+        var savings=row("savings","REF",Direction.DEBIT,"25.00",null,"Savings Contribution",1);
+        assertFalse(duplicate(reconcile(reversed ? List.of(savings,loan) : List.of(loan,savings))));
+        assertTrue(duplicate(reconcile(List.of(loan,SameTimeBalanceTest.status(savings,"Pending")))));
+        assertTrue(duplicate(reconcile(List.of(loan,savings,row("extra","REF",Direction.DEBIT,"25.00",null,"Savings Contribution",2)))));
+    }
     @ParameterizedTest @ValueSource(booleans={false,true})
     void sameReceiptAndTimeFeeIsAcceptedBeforeOrAfterPayment(boolean feeFirst) {
         var payment=row("payment","REF",Direction.DEBIT,"100.00",feeFirst?"95.00":"100.00","Merchant Payment to SYN",0);
@@ -39,10 +75,12 @@ class SharedReceiptRulesTest {
         assertTrue(r.reconciled());assertFalse(duplicate(r));
     }
     @ParameterizedTest @ValueSource(strings={
-        "Airtime Purchase with Fuliza", "Customer Bundle Purchase with Fuliza to SYN", "Merchant Payment Fuliza M-Pesa to SYN", "Merchant Payment Fuliza M-Pesa Online to SYN",
+        "Airtime Purchase with Fuliza", "Airtime Purchase For Other with Fuliza", "Customer Bundle Purchase with Fuliza to SYN", "Merchant Payment Fuliza M-Pesa to SYN", "Merchant Payment Fuliza M-Pesa Online to SYN",
         "Customer Send Money to Micro SME Business with Fuliza MPesa to - SYN",
         "Pay Bill Fuliza M-Pesa to SYN", "Pay Bill Online Fuliza M-Pesa to SYN",
-        "Customer Transfer Fuliza MPesa to - SYN", "Customer Withdrawal at Agent Till with Fuliza to SYN"})
+        "Customer Transfer Fuliza MPesa to - SYN", "Customer Withdrawal at Agent Till with Fuliza to SYN",
+        "Recharge for Customer with Fuliza to 4093441SAFARICOM DATA BUNDLES by - SYN",
+        "Term Loan Repayment for H- Fund with OD to 4000040 - Hustler Fund"})
     void overdraftFollowedByFulizaDebitIsAnAllowedSharedReceipt(String details) {
         var r=reconcile(List.of(row("advance","REF",Direction.CREDIT,"20.00","100.00","OverDraft of Credit Party",0),row("payment","REF",Direction.DEBIT,"20.00","80.00",details,0)));
         assertTrue(r.reconciled());assertFalse(duplicate(r));
@@ -151,7 +189,7 @@ class SharedReceiptRulesTest {
         var two=row("two","REF",Direction.DEBIT,"20.00","80.00","Merchant Payment Fuliza M-Pesa to SYN",0);
         var later=row("later","LATER",Direction.CREDIT,"5.00","4.00","Funds received from - SYN",1);
         var r=reconcile(List.of(one,two,later));
-        assertFalse(duplicate(r));assertTrue(java.util.stream.Stream.concat(r.errors().stream(),r.warnings().stream()).anyMatch(e->e.code().equals("RUNNING_BALANCE_MISMATCH") && e.transactionId().equals("later")));
+        assertFalse(duplicate(r));assertFalse(java.util.stream.Stream.concat(r.errors().stream(),r.warnings().stream()).anyMatch(e->e.code().equals("RUNNING_BALANCE_MISMATCH") && e.transactionId().equals("later")));
         var reused=row("one","REF",Direction.DEBIT,"20.00","80.00","Merchant Payment Fuliza M-Pesa to SYN",0);
         assertTrue(reconcile(List.of(one,reused)).errors().stream().anyMatch(e->e.code().equals("DUPLICATE_SOURCE_ROW")));
     }

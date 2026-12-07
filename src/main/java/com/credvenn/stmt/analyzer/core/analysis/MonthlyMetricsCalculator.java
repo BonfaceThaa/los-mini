@@ -8,9 +8,9 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.function.Function;
 
-/** Descriptive balance-v12 metrics, with exact amounts and no lending approval rules. */
+/** Descriptive monthly metrics, with exact amounts and no lending approval rules. */
 public final class MonthlyMetricsCalculator {
-    public static final String VERSION = "balance-v12";
+    public static final String VERSION = "balance-v16";
     private static final BigDecimal ZERO = new BigDecimal("0.00");
     private final int maxMonths;
     public MonthlyMetricsCalculator() { this(120); }
@@ -22,6 +22,11 @@ public final class MonthlyMetricsCalculator {
 
     public List<MonthlyMetrics> calculate(ParsedStatement parsed, List<NormalizedTransaction> rows,
             ReconciliationResult reconciliation) {
+        return calculate(parsed, rows, reconciliation, false);
+    }
+
+    public List<MonthlyMetrics> calculate(ParsedStatement parsed, List<NormalizedTransaction> rows,
+            ReconciliationResult reconciliation, boolean classificationToleranceApplied) {
         var period = parsed.period();
         var months = new TreeSet<YearMonth>();
         if (period != null) {
@@ -39,7 +44,7 @@ public final class MonthlyMetricsCalculator {
                     com.credvenn.stmt.analyzer.core.ProcessingErrorCode.RESOURCE_LIMIT_EXCEEDED, parsed.correlationId());
         }
         var output = new ArrayList<MonthlyMetrics>();
-        BigDecimal carry = reconciliation.reconciled() && !reconciliation.tolerated() ? parsed.summary().openingBalance() : null;
+        BigDecimal carry = reconciliation.reconciled() ? parsed.summary().openingBalance() : null;
         for (var month : months) {
             var subset = rows.stream().filter(row -> YearMonth.from(row.transactionDate()).equals(month)).toList();
             CoverageStatus coverage = period == null ? CoverageStatus.UNKNOWN
@@ -47,10 +52,11 @@ public final class MonthlyMetricsCalculator {
                             ? CoverageStatus.COMPLETE : CoverageStatus.PARTIAL;
             var warnings = new ArrayList<Diagnostic>();
             if (coverage != CoverageStatus.COMPLETE) warnings.add(StatementReconciler.issue("INCOMPLETE_MONTH_COVERAGE", null));
-            if (reconciliation.tolerated()) warnings.addAll(reconciliation.warnings());
+            if (reconciliation.tolerated()) reconciliation.warnings().stream()
+                    .filter(w -> w.code().equals("RECONCILIATION_TOLERANCE_APPLIED")).forEach(warnings::add);
             if (!reconciliation.reconciled()) warnings.add(StatementReconciler.issue("STATEMENT_NOT_RECONCILED", null));
             BigDecimal credits = ZERO, debits = ZERO, verified = ZERO, eligible = ZERO, debt = ZERO,
-                    spending = ZERO, excludedCredits = ZERO, excludedDebits = ZERO, unresolvedCredits = ZERO, unresolvedDebits = ZERO;
+                    spending = ZERO, savings = ZERO, excludedCredits = ZERO, excludedDebits = ZERO, unresolvedCredits = ZERO, unresolvedDebits = ZERO;
             boolean unresolved = false;
             var evidence = new ArrayList<TransactionDecision>();
             var categories = new LinkedHashMap<CategoryKey, CategoryAmount>();
@@ -58,6 +64,7 @@ public final class MonthlyMetricsCalculator {
                 boolean credit = row.direction() == Direction.CREDIT;
                 if (credit) credits = credits.add(row.amount()); else debits = debits.add(row.amount());
                 var classification = row.classification();
+                if (!credit && "SAVINGS_DEPOSIT".equals(classification.transactionType())) savings = savings.add(row.amount());
                 if (credit && classification.receiptVerification() == ReceiptVerification.VERIFIED) verified = verified.add(row.amount());
                 CalculationRole role;
                 if (classification.balanceEligibility() == BalanceEligibility.UNDETERMINED) {
@@ -84,18 +91,23 @@ public final class MonthlyMetricsCalculator {
                         role == CalculationRole.EXCLUDED || role == CalculationRole.UNRESOLVED ? ZERO : row.amount(),
                         classification.ruleId()));
             }
-            boolean determined = reconciliation.reconciled() && coverage == CoverageStatus.COMPLETE && !unresolved;
+            boolean determined = reconciliation.reconciled() && coverage == CoverageStatus.COMPLETE
+                    && (!unresolved || classificationToleranceApplied);
+            if (unresolved && classificationToleranceApplied)
+                warnings.add(StatementReconciler.issue("CLASSIFICATION_TOLERANCE_APPLIED", null));
             BigDecimal movement = credits.subtract(debits);
             BigDecimal opening = coverage == CoverageStatus.COMPLETE ? carry : null;
             if (carry != null) carry = carry.add(movement);
             BigDecimal closing = coverage == CoverageStatus.COMPLETE ? carry : null;
             if (opening == null) warnings.add(StatementReconciler.issue("OPENING_BALANCE_UNAVAILABLE", null));
-            output.add(new MonthlyMetrics(month, coverage, determined ? (reconciliation.tolerated() ? Status.COMPLETE_WITH_WARNINGS : Status.COMPLETE) : Status.UNDETERMINED,
+            output.add(new MonthlyMetrics(month, coverage, determined ? (reconciliation.tolerated() || unresolved ? Status.COMPLETE_WITH_WARNINGS : Status.COMPLETE) : Status.UNDETERMINED,
                     credits, debits, verified, eligible, debt, spending, excludedCredits, excludedDebits,
                     determined ? eligible.subtract(debt).subtract(spending) : null, movement, opening, closing, warnings, evidence,
                     unresolvedCredits, unresolvedDebits, new IncomeCalculation(
                             "Monthly surplus = Included receipts - Loan repayments - Spending", eligible, debt, spending,
-                            determined ? eligible.subtract(debt).subtract(spending) : null, List.copyOf(categories.values()))));
+                            determined ? eligible.subtract(debt).subtract(spending) : null, List.copyOf(categories.values()),
+                            savings, determined ? eligible.subtract(debt).subtract(spending) : null,
+                            determined ? eligible.subtract(debt).subtract(spending).subtract(savings) : null)));
         }
         return List.copyOf(output);
     }

@@ -4,6 +4,7 @@ import com.credvenn.stmt.analyzer.core.*;
 import com.credvenn.stmt.analyzer.core.AnalysisResult.*;
 import com.credvenn.stmt.analyzer.core.extraction.*;
 import com.credvenn.stmt.analyzer.core.parsing.*;
+import java.math.BigDecimal;
 import java.util.*;
 
 /** Stateless plain Java pipeline; no database, HTTP, or host workflow dependencies. */
@@ -39,22 +40,29 @@ public final class StatementAnalysisPipeline implements AnalysisPipeline {
                             String.join("\n", row.sourceLines().stream().map(ParsedStatement.SourceLine::rawText).toList()),
                             locations(row.sourceLines())), classifier.classify(row.direction(), row.rawNarration(), row.transactionStatus()));
         }).toList();
-        var months = calculator.calculate(parsed, transactions, reconciliation);
+        long unresolvedCount = transactions.stream().filter(t ->
+                t.classification().balanceEligibility() == BalanceEligibility.UNDETERMINED).count();
+        boolean classificationToleranceApplied = unresolvedCount > 0 && !transactions.isEmpty()
+                && BigDecimal.valueOf(unresolvedCount).multiply(BigDecimal.valueOf(100))
+                        .compareTo(reconciler.maxIssuePercent().multiply(BigDecimal.valueOf(transactions.size()))) < 0;
+        var months = calculator.calculate(parsed, transactions, reconciliation, classificationToleranceApplied);
         var warnings = new ArrayList<>(parsed.warnings());
         warnings.addAll(reconciliation.warnings());
+        if (classificationToleranceApplied) warnings.add(new Diagnostic("CLASSIFICATION_TOLERANCE_APPLIED",
+                "Excluded " + unresolvedCount + " unresolved transactions from surplus out of " + transactions.size()
+                        + "; threshold is strictly below " + reconciler.maxIssuePercent().toPlainString() + " percent.", null, null));
         var rejected = parsed.rejectedRows().stream()
                 .map(row -> new RejectedTransaction(row.reasonCode(), locations(row.sourceLines()))).toList();
         boolean hasCompleteMonth = months.stream().anyMatch(m -> m.coverageStatus() == CoverageStatus.COMPLETE);
         boolean hasPartialMonths = months.stream().anyMatch(m -> m.coverageStatus() == CoverageStatus.PARTIAL);
-        boolean eligibilityResolved = transactions.stream().allMatch(t ->
-                t.classification().balanceEligibility() != BalanceEligibility.UNDETERMINED);
+        boolean eligibilityResolved = unresolvedCount == 0 || classificationToleranceApplied;
         boolean usable = reconciliation.reconciled() && hasCompleteMonth && eligibilityResolved
                 && months.stream().allMatch(m -> m.coverageStatus() == CoverageStatus.PARTIAL
                         || (m.coverageStatus() == CoverageStatus.COMPLETE && m.status() != Status.UNDETERMINED));
         if (hasPartialMonths) warnings.add(new Diagnostic("PARTIAL_MONTHS_EXCLUDED",
                 "Partial months remain UNDETERMINED and are excluded from monthly averages.", null, null));
         Status status = !usable ? Status.UNDETERMINED
-                : hasPartialMonths || reconciliation.tolerated() ? Status.COMPLETE_WITH_WARNINGS : Status.COMPLETE;
+                : hasPartialMonths || reconciliation.tolerated() || classificationToleranceApplied ? Status.COMPLETE_WITH_WARNINGS : Status.COMPLETE;
         return new AnalysisResult(parsed.correlationId(), status,
                 parsed.period(), parsed.currency(), transactions, reconciliation.totalCredits(), reconciliation.totalDebits(),
                 months, calculator.averages(months, reconciliation.reconciled()), warnings, reconciliation.errors(),

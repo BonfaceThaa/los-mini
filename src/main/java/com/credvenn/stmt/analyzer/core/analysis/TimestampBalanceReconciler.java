@@ -70,6 +70,19 @@ final class TimestampBalanceReconciler {
                 "No displayed balances for "+withoutBalances+" timestamp groups; summary totals are needed for reconciliation.",null,null));
         return new Result(carry,complete,discrepancy);
     }
+    static boolean businessAccountTransferPair(List<TransactionDraft> rows) {
+        if (rows.size() != 2) return false;
+        var first = rows.get(0);
+        var second = rows.get(1);
+        if (!sameGroup(first, second) || first.sourceTransactionId() == null || first.sourceTransactionId().isBlank()
+                || !first.sourceTransactionId().equals(second.sourceTransactionId())
+                || first.direction() == second.direction()
+                || first.amount().compareTo(second.amount()) != 0) return false;
+        var narration = NarrationClassifier.normalize(first.rawNarration());
+        return (narration.startsWith("SMALL BUSINESS WITHDRAWAL FROM BUSINESS ACCOUNT TO MPESA ACCOUNT")
+                || narration.startsWith("SMALL BUSINESS WITHDRAWAL FROM MPESA ACCOUNT TO BUSINESS ACCOUNT"))
+                && narration.equals(NarrationClassifier.normalize(second.rawNarration()));
+    }
     /** With unknown opening, require every row to form one connected directed Euler trail.
      * A multi-node cycle has no identifiable ending balance and remains unresolved. */
     private static BigDecimal uniqueTrailEnd(List<TransactionDraft> rows) {

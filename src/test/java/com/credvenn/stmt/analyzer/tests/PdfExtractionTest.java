@@ -82,6 +82,12 @@ class PdfExtractionTest {
     }
 
     @Test
+    void defaultLimitsAcceptStatementsLongerThanOneHundredPages() throws Exception {
+        byte[] bytes = SyntheticPdfs.text(122, null, true);
+        assertEquals(122, new PdfBoxTextExtractor().extract(input(bytes, null)).pages().size());
+    }
+
+    @Test
     void enforcesAllConfiguredLimitsIncludingExactByteBoundary() throws Exception {
         byte[] bytes = SyntheticPdfs.text(2, null, true);
         assertEquals(2, new PdfBoxTextExtractor(new ExtractionLimits(bytes.length, 2, 1000, 1000))

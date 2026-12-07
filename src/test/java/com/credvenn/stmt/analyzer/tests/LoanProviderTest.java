@@ -19,6 +19,16 @@ class LoanProviderTest {
         var c=classifier.classify(Direction.DEBIT,"Merchant Payment to 123456 - "+alias+" Acc. SYN");
         assertEquals(provider,c.loanProvider());assertEquals("DEBT_REPAYMENT",c.economicCategory());
     }
+    @Test void optionalSeparatorDoesNotChangeRecipientOrPaybillMatching() {
+        for (String narration : new String[]{"Merchant Payment to 123456 - MOGO AUTO LIMITED", "Merchant Payment to 123456 MOGO AUTO LIMITED"}) {
+            var c = classifier.classify(Direction.DEBIT, narration);
+            assertEquals("MOGO", c.loanProvider());
+            assertEquals("DEBT_REPAYMENT", c.economicCategory());
+        }
+        for (String narration : new String[]{"Pay Bill to - 7034211 - SYN", "Pay Bill to 7034211 SYN"}) {
+            assertEquals("MOGO", classifier.classify(Direction.DEBIT, narration).loanProvider());
+        }
+    }
     @Test void aliasCreditsOverrideMisleadingSalaryButReversalsRemainReversals() {
         var c=classifier.classify(Direction.CREDIT,"Salary Payment from 123456 - MOGO AUTO LIMITED via API");
         assertEquals("MOGO",c.loanProvider());assertEquals(BalanceEligibility.INELIGIBLE,c.balanceEligibility());

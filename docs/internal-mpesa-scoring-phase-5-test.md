@@ -15,7 +15,7 @@ APPROVE means the statement check passed, not that a loan was approved. The work
 ## Manual test
 
 1. Deploy in a test environment with Flyway enabled and check V51 applied. Existing data is retained. Set `BASE` and a bearer `TOKEN` with `APPLICATION_VARIABLE_MANAGE`, `LOAN_CREATE`, `DOCUMENT_UPLOAD`, `CREDIT_CHECK_RUN` and `CREDIT_CHECK_VIEW`. Follow `internal-mpesa-scoring-complete-api-example.md` to configure and publish a scorecard before creating each test application.
-2. Use distinct test applications for the three outcomes. Configure a test-only scorecard to produce the required combination, and use statements with at least four usable complete months. For example, with component weights 60/40, statement and questionnaire scores of 100/100 give APPROVE; 0/0 give DECLINE; 50/50 give REVIEW. Use complete valid contiguous factor bands and configured question points. Create and publish a new version for each scenario; published versions cannot be edited. Use test PDFs and obtain any required password before submission.
+2. Use distinct test applications for the three outcomes. Configure a test-only scorecard to produce the required combination, and use statements with at least one usable complete month. For example, with component weights 60/40, statement and questionnaire scores of 100/100 give APPROVE; 0/0 give DECLINE; 50/50 give REVIEW. Use complete valid contiguous factor bands and configured question points. Create and publish a new version for each scenario; published versions cannot be edited. Use test PDFs and obtain any required password before submission.
 3. Submit or upload a statement and poll:
 
 ```bash
@@ -34,7 +34,7 @@ For the APPROVE case, an excerpt after processing is:
 }
 ```
 
-For DECLINE, expect `analysis.status: FAILED`, `analysis.recommendation: DECLINE`, `review.decision: REJECTED`, and `effectiveOutcome: REJECTED`. For REVIEW or insufficient data, expect `MANUAL_REVIEW_REQUIRED`, `REVIEW`, `MANUAL_REVIEW_REQUIRED` and `MANUAL_REVIEW_REQUIRED` respectively. The API still does not expose the full combined-score explanation; that is Phase 6.
+For DECLINE, expect `analysis.status: FAILED`, `analysis.recommendation: DECLINE`, `review.decision: REJECTED`, and `effectiveOutcome: REJECTED`. For REVIEW or insufficient data, expect `MANUAL_REVIEW_REQUIRED`, `REVIEW`, `MANUAL_REVIEW_REQUIRED` and `MANUAL_REVIEW_REQUIRED` respectively. Phase 6 also exposes a sanitized combined-score explanation.
 
 4. Check the application status via `GET /api/v1/applications/<APPLICATION_ID>`. APPROVE can reach `STATEMENT_VERIFIED` or `OFFERS_READY` depending on other readiness requirements. DECLINE gives `STATEMENT_FAILED`; REVIEW gives `STATEMENT_MANUAL_REVIEW`.
 5. Inspect the tenant-scoped decision and its linked assessment using a read-only LOS database session:
@@ -56,4 +56,4 @@ Expect a single `APPLIED` marker. `SKIPPED` means the application changed stage,
 
 7. In controlled tests, exercise an insufficient-data statement, a workflow that has advanced, a human decision, and a newer analysis before delayed assessment completes. Confirm the calculated result cannot overwrite those cases. Simulate an assessment error or restart and check that recovery retries while the extraction and original billing record remain intact. If recovery continues failing, inspect `Unable to start internal assessment` and `Assessment snapshot recovery failed` logs.
 
-No rescore endpoint is added. Detailed factor evidence and combined-score explanation remain available through the Phase 3 and Phase 4 read-only database checks until Phase 6.
+No rescore endpoint is added. Phase 6 exposes a sanitized combined assessment through the existing statement-analysis endpoint; see `internal-mpesa-scoring-phase-6-test.md`. Detailed source evidence remains available through the read-only database checks in the Phase 3 and Phase 4 guides.

@@ -13,9 +13,8 @@ public class StatementPolicyValidator {
     private static final Map<String, List<Integer>> RANGES = Map.of("EXCELLENT", List.of(85, 100), "GOOD", List.of(70, 84), "FAIR", List.of(55, 69), "POOR", List.of(40, 54), "VERY POOR", List.of(0, 39));
 
     public void validate(ScorecardDtos.StatementPolicy policy) {
-        if (policy == null || policy.minimumCompleteMonths() == null || policy.minimumCompleteMonths() < 4
-                || !points(policy.uncertainClassificationScore()) || policy.factors() == null || policy.tiers() == null)
-            throw new BadRequestException("Statement policy requires at least four complete months, a low uncertainty score, factors and tiers");
+        if (policy == null || !points(policy.uncertainClassificationScore()) || policy.factors() == null || policy.tiers() == null)
+            throw new BadRequestException("Statement policy requires an uncertainty score, factors and tiers");
         var factors = new HashMap<String, ScorecardDtos.StatementFactor>();
         BigDecimal expectedWeight = null;
         for (var factor : policy.factors()) {

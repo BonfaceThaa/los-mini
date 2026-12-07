@@ -24,9 +24,10 @@ class StatementPolicyValidatorTest {
                 factor("TRANSACTION_COUNT", BigDecimal.ZERO), factor("FULIZA_DISBURSEMENT_COUNT", BigDecimal.ZERO)), tiers());
     }
     @Test void acceptsCompletePolicyWithOptionalDebtDisabled() { assertDoesNotThrow(() -> validator.validate(policy())); }
-    @Test void rejectsInsufficientCoverageAndGapsInBands() {
+    @Test void acceptsLegacyOrMissingMinimumAndRejectsGapsInBands() {
         var p = policy();
-        assertThrows(BadRequestException.class, () -> validator.validate(new ScorecardDtos.StatementPolicy(3, p.uncertainClassificationScore(), p.factors(), p.tiers())));
+        assertDoesNotThrow(() -> validator.validate(new ScorecardDtos.StatementPolicy(3, p.uncertainClassificationScore(), p.factors(), p.tiers())));
+        assertDoesNotThrow(() -> validator.validate(new ScorecardDtos.StatementPolicy(null, p.uncertainClassificationScore(), p.factors(), p.tiers())));
         var bad = new ScorecardDtos.StatementFactor("DEPOSIT_COUNT", true, BigDecimal.ONE, null,
                 List.of(new ScorecardDtos.FactorBand(BigDecimal.ONE, null, BigDecimal.TEN)));
         var factors = new java.util.ArrayList<>(p.factors()); factors.set(0, bad);

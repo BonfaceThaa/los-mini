@@ -293,7 +293,7 @@ If a run is needed: `POST /api/v1/applications/<APPLICATION_ID>/statement-analys
 
 `GET /api/v1/applications/<APPLICATION_ID>/statement-analysis` — permission `CREDIT_CHECK_VIEW`.
 
-After extraction and initial questionnaire assessment complete, an illustrative **response excerpt** is:
+After both components complete, for a statement component score of 50.00, an illustrative **response excerpt** is:
 
 ```json
 {
@@ -303,8 +303,8 @@ After extraction and initial questionnaire assessment complete, an illustrative 
     "provider":"INTERNAL_MPESA",
     "status":"MANUAL_REVIEW_REQUIRED",
     "sourceDocumentId":"<DOCUMENT_ID>",
-    "creditScore":null,
-    "riskTier":null,
+    "creditScore":56,
+    "riskTier":"FAIR",
     "recommendation":"REVIEW"
   },
   "effectiveOutcome":"MANUAL_REVIEW_REQUIRED",
@@ -312,10 +312,18 @@ After extraction and initial questionnaire assessment complete, an illustrative 
     "status":"COMPLETE",
     "score":65.33,
     "reasonCodes":[]
+  },
+  "scoringAssessment": {
+    "status":"COMPLETE",
+    "statementScore":50.00,
+    "questionnaireScore":65.33,
+    "creditScore":56,
+    "riskTier":"FAIR",
+    "recommendation":"REVIEW"
   }
 }
 ```
 
 The actual response includes additional analysis and review fields, and statement summaries, monthly metrics, categories and quality where available. Values and status depend on the document, workflow and asynchronous processing; `questionnaireAssessment` can be absent until its result is ready. Poll again rather than treating its absence as a zero score.
 
-The expected questionnaire calculation is `(10×100 + 15×80 + 10×50 + 10×40 + 20×50 + 5×80 + 5×80) / 75 = 65.33`. This is the **questionnaire component**, not the 60/40 combined credit score. Phase 4 stores a combined assessment, and Phase 5 applies its recommendation to eligible new analyses. The endpoint does not yet expose the combined `creditScore` and `riskTier`; detailed response integration remains Phase 6. Depending on the combined result, a new analysis may pass, fail or remain in manual review. See `internal-mpesa-scoring-phase-5-test.md`.
+The expected questionnaire calculation is `(10×100 + 15×80 + 10×50 + 10×40 + 20×50 + 5×80 + 5×80) / 75 = 65.33`. This is the **questionnaire component**, not the 60/40 combined credit score. Phase 4 stores a combined assessment, Phase 5 applies its recommendation to eligible new analyses, and Phase 6 exposes a sanitized scoring summary. Depending on the combined result, a new analysis may pass, fail or remain in manual review. See `internal-mpesa-scoring-phase-6-test.md`.

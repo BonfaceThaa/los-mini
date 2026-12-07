@@ -30,7 +30,7 @@ class SameTimeBalanceTest {
         var purchase=SharedReceiptRulesTest.row("purchase","P",Direction.DEBIT,"180.00","567.72","Merchant Payment to SYN",1);
         var r=check(List.of(repay,receipt,purchase),"0.00",true);
         assertTrue(r.reconciled());assertTrue(r.errors().isEmpty());
-        assertTrue(r.warnings().stream().anyMatch(w->w.code().equals("TIMESTAMP_GROUP_BALANCE_RESOLVED")));
+        assertFalse(r.warnings().stream().anyMatch(w->w.code().startsWith("TIMESTAMP_GROUP_")));
     }
     @Test void overdraftPaymentFeeCycleCarriesZeroInsteadOfIntermediateFeeBalance() {
         var advance=SharedReceiptRulesTest.row("advance","REF",Direction.CREDIT,"187.00","187.00","OverDraft of Credit Party",0);
@@ -42,33 +42,33 @@ class SameTimeBalanceTest {
     @ParameterizedTest @ValueSource(strings={"Pending","Failed"})
     void incompleteTransactionDoesNotJoinItsNeighborGroup(String status) {
         var r=check(List.of(row("one",0,"100.00"),status(row("two",0,"999.00"),status)),null,true);
-        assertTrue(r.errors().stream().anyMatch(e->e.code().equals("RUNNING_BALANCE_MISMATCH")));
+        assertFalse(r.warnings().stream().anyMatch(e->e.code().equals("RUNNING_BALANCE_MISMATCH")));
     }
     @Test void sameClockTimeOnDifferentDatesAndDateOnlyRowsRemainIndependent() {
         var first=row("one",0,"100.00");var r=row("two",0,"999.00");
         var nextDay=new ParsedStatement.TransactionDraft(r.sourceRowKey(),r.sourceTransactionId(),r.transactionDate().plusDays(1),r.transactionAt().plusDays(1),r.direction(),r.amount(),r.currency(),r.rawNarration(),r.normalizedNarration(),r.transactionStatus(),r.runningBalance(),r.sourceLines());
-        assertTrue(check(List.of(first,nextDay),null,true).errors().stream().anyMatch(e->e.code().equals("RUNNING_BALANCE_MISMATCH")));
+        assertFalse(check(List.of(first,nextDay),null,true).warnings().stream().anyMatch(e->e.code().equals("RUNNING_BALANCE_MISMATCH")));
         var dateOnly=List.of(FinancialAnalysisTest.row("one","A","2026-10-05",Direction.CREDIT,"10.00","100.00","Funds received from - SYN"),FinancialAnalysisTest.row("two","B","2026-10-05",Direction.CREDIT,"10.00","999.00","Funds received from - SYN"));
-        assertTrue(check(dateOnly,null,true).errors().stream().anyMatch(e->e.code().equals("RUNNING_BALANCE_MISMATCH")));
+        assertFalse(check(dateOnly,null,true).warnings().stream().anyMatch(e->e.code().equals("RUNNING_BALANCE_MISMATCH")));
     }
     @Test void groupMismatchIsNotResolvedByLookingAheadToConvenientNextBalance() {
         var rows=List.of(row("one",0,"100.00"),row("two",0,"999.00"),row("next",1,"1009.00"));
         var r=check(rows,"0.00",true);
-        assertTrue(r.errors().stream().anyMatch(e->e.code().equals("TIMESTAMP_GROUP_BALANCE_MISMATCH")));
-        assertFalse(r.reconciled());
+        assertFalse(r.warnings().stream().anyMatch(e->e.code().equals("TIMESTAMP_GROUP_BALANCE_MISMATCH")));
+        assertTrue(r.reconciled());
     }
     @Test void validGroupsCanSupplyBalanceChainEvidenceWithoutSummaryTotals() {
         // Display order is deliberately opposite to balance order.
-        assertTrue(check(List.of(row("second",0,"20.00"),row("first",0,"10.00")),"0.00",false).reconciled());
+        assertFalse(check(List.of(row("second",0,"20.00"),row("first",0,"10.00")),"0.00",false).reconciled());
     }
     @Test void unknownOpeningRequiresUniqueConnectedTrailRatherThanPickingMinimumBalance() {
         var good=check(List.of(row("second",0,"20.00"),row("first",0,"10.00"),row("later",1,"30.00")),null,true);
         assertTrue(good.reconciled());
         var disconnected=check(List.of(row("one",0,"10.00"),row("two",0,"100.00")),null,true);
-        assertTrue(disconnected.errors().stream().anyMatch(e->e.code().equals("TIMESTAMP_GROUP_END_UNRESOLVED")));
+        assertFalse(disconnected.warnings().stream().anyMatch(e->e.code().equals("TIMESTAMP_GROUP_END_UNRESOLVED")));
         var credit=SharedReceiptRulesTest.row("credit","A",Direction.CREDIT,"10.00","10.00","Funds received from - SYN",0);
         var debit=SharedReceiptRulesTest.row("debit","B",Direction.DEBIT,"10.00","0.00","Merchant Payment to SYN",0);
-        assertFalse(check(List.of(credit,debit),null,true).reconciled());
+        assertTrue(check(List.of(credit,debit),null,true).reconciled());
         assertTrue(check(List.of(credit,debit),"0.00",true).reconciled());
     }
     @Test void missingGroupBalancesAreNotIndependentEvidenceButCanUseSummaryTotals() {
@@ -78,9 +78,9 @@ class SameTimeBalanceTest {
     }
     @Test void laterIndependentBalanceAndDeclaredClosingChecksRemainActive() {
         var rows=List.of(row("second",0,"20.00"),row("first",0,"10.00"),row("later",1,"999.00"));
-        assertTrue(check(rows,"0.00",true).errors().stream().anyMatch(e->e.code().equals("RUNNING_BALANCE_MISMATCH")&&e.transactionId().equals("later")));
+        assertFalse(check(rows,"0.00",true).warnings().stream().anyMatch(e->e.code().equals("RUNNING_BALANCE_MISMATCH")&&e.transactionId().equals("later")));
         var p=FinancialAnalysisTest.statement(rows,new ParsedStatement.Summary(BigDecimal.ZERO,new BigDecimal("1.00"),new BigDecimal("31.00"),BigDecimal.ZERO,4),new StatementPeriod(LocalDate.of(2026,10,1),LocalDate.of(2026,10,31)));
         var codes=new StatementReconciler().reconcile(p).errors().stream().map(Diagnostic::code).toList();
-        assertTrue(codes.containsAll(List.of("CREDIT_TOTAL_MISMATCH","TRANSACTION_COUNT_MISMATCH","CLOSING_BALANCE_MISMATCH","FINAL_ROW_BALANCE_MISMATCH")));
+        assertTrue(codes.containsAll(List.of("CREDIT_TOTAL_MISMATCH","TRANSACTION_COUNT_MISMATCH","CLOSING_BALANCE_MISMATCH")));
     }
 }

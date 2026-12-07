@@ -283,7 +283,8 @@ public class StatementAnalysisService {
                 analysis.getRiskTier(),
                 analysis.getRecommendation(),
                 analysis.getSummary(),
-                storedResponse == null ? null : storedResponse.last_analyzed_on(),
+                internalResult != null && analysis.getCompletedAt() != null ? analysis.getCompletedAt().toString()
+                        : storedResponse == null ? null : storedResponse.last_analyzed_on(),
                 internalResult != null ? internalResult.totalInflow() : storedResponse == null ? null : storedResponse.total_in(),
                 internalResult != null ? internalResult.totalOutflow() : storedResponse == null ? null : storedResponse.total_out(),
                 toLoanSummaryResponses(storedResponse),
@@ -295,7 +296,8 @@ public class StatementAnalysisService {
                 InternalStatementResultMapper.monthlyMetrics(internalResult),
                 InternalStatementResultMapper.categories(analysis.getId(), internalResult),
                 InternalStatementResultMapper.quality(internalResult),
-                "INTERNAL_MPESA".equalsIgnoreCase(analysis.getProvider()) ? analysis.getBillingStatus() : null);
+                "INTERNAL_MPESA".equalsIgnoreCase(analysis.getProvider()) ? analysis.getBillingStatus() : null,
+                InternalStatementResultMapper.monthlyRepaymentCapacity(internalResult));
     }
 
     private Optional<StoredAnalysisResponse> parseStoredAnalysisResponse(String rawProviderResponse) {

@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 /** Calculates a statement component from a persisted extraction and published policy. */
 @Component
 public class StatementFactorCalculator {
-    public static final String VERSION = "statement-factors-v1";
+    public static final String VERSION = "statement-factors-v4";
     public record Factor(String code, BigDecimal measurement, BigDecimal points, BigDecimal weight,
                          boolean uncertain, List<String> evidence, List<String> reasons) {}
     public record Result(String status, BigDecimal score, String extractorVersion, StatementPeriod statementPeriod,
@@ -38,7 +38,7 @@ public class StatementFactorCalculator {
             for (var month = first; !month.isAfter(last); month = month.plusMonths(1))
                 if (!seenMonths.contains(month)) reasons.add("MISSING_MONTHLY_METRIC:" + month);
         }
-        if (usable.size() < policy.minimumCompleteMonths()) reasons.add("INSUFFICIENT_USABLE_MONTHS");
+        if (usable.isEmpty()) reasons.add("INSUFFICIENT_USABLE_MONTHS");
         if (!input.reconciliationErrors().isEmpty()) reasons.add("STATEMENT_NOT_RECONCILED");
         var months = new HashSet<YearMonth>();
         usable.forEach(m -> months.add(m.month()));
@@ -66,15 +66,21 @@ public class StatementFactorCalculator {
                                 default -> true;
                             };
                             if (match) { count++; evidence.add(t.id()); }
-                            if ("FULIZA_DISBURSEMENT_COUNT".equals(factor.code()) && t.classification().balanceEligibility() == BalanceEligibility.UNDETERMINED) uncertain = true;
+                            if ("FULIZA_DISBURSEMENT_COUNT".equals(factor.code()) && possibleUnclassifiedFuliza(t)) {
+                                uncertain = true;
+                                evidence.add(t.id());
+                            }
                         }
                         value = BigDecimal.valueOf(count).divide(BigDecimal.valueOf(usable.size()), 8, RoundingMode.HALF_UP);
                     }
                     case "MONTHLY_SURPLUS" -> {
                         value = average(usable.stream().map(MonthlyMetrics::monthlyBalance).toList());
-                        for (var m : usable) for (var e : m.evidence()) {
-                            if (e.role() == CalculationRole.INFLOW || e.role() == CalculationRole.DEBT_PAYMENT || e.role() == CalculationRole.SPENDING) evidence.add(e.transactionId());
-                            if (e.role() == CalculationRole.UNRESOLVED) uncertain = true;
+                        for (var m : usable) {
+                            boolean tolerated = m.warnings().stream().anyMatch(w -> "CLASSIFICATION_TOLERANCE_APPLIED".equals(w.code()));
+                            for (var e : m.evidence()) {
+                                if (e.role() == CalculationRole.INFLOW || e.role() == CalculationRole.DEBT_PAYMENT || e.role() == CalculationRole.SPENDING) evidence.add(e.transactionId());
+                                if (e.role() == CalculationRole.UNRESOLVED && !tolerated) uncertain = true;
+                            }
                         }
                     }
                     case "DEBT_PAYMENTS" -> {
@@ -102,10 +108,21 @@ public class StatementFactorCalculator {
             else { weighted = weighted.add(points.multiply(factor.weight())); weights = weights.add(factor.weight()); }
             factors.add(new Factor(factor.code(), value, points, factor.weight(), uncertain, List.copyOf(evidence), List.copyOf(factorReasons)));
         }
-        if (weights.signum() == 0) reasons.add("NO_ENABLED_FACTORS");
+        if (factors.isEmpty()) reasons.add("NO_ENABLED_FACTORS");
+        else if (weights.signum() == 0 && reasons.isEmpty()) reasons.add("NO_SCORABLE_FACTORS");
         var score = reasons.isEmpty() ? weighted.divide(weights, 2, RoundingMode.HALF_UP) : null;
         return new Result(score == null ? "REVIEW" : "COMPLETE", score, VERSION, input.statementPeriod(), input.versions(),
                 usable.stream().map(m -> m.month().toString()).toList(), List.copyOf(excluded), List.copyOf(reasons), List.copyOf(factors));
+    }
+
+    private boolean possibleUnclassifiedFuliza(NormalizedTransaction transaction) {
+        if (transaction.direction() != Direction.CREDIT
+                || transaction.classification().balanceEligibility() != BalanceEligibility.UNDETERMINED) return false;
+        String narration = transaction.normalizedNarration();
+        if (narration == null || narration.isBlank()) narration = transaction.rawNarration();
+        if (narration == null || narration.isBlank()) return true;
+        String normalized = narration.toUpperCase(Locale.ROOT).replaceAll("\\s+", " ");
+        return normalized.matches(".*\\b(?:FULIZA|OVER[ -]?DRAFT)\\b.*");
     }
 
     private BigDecimal average(List<BigDecimal> values) {

@@ -16,6 +16,35 @@ import org.springframework.test.util.ReflectionTestUtils;
 class InternalStatementResultMapperTest {
     private final ObjectMapper json = new ObjectMapper().registerModule(new JavaTimeModule());
 
+    private AnalysisResult.MonthlyMetrics month(int month, String surplus, AnalysisResult.CoverageStatus coverage) {
+        var status = coverage == AnalysisResult.CoverageStatus.COMPLETE ? AnalysisResult.Status.COMPLETE : AnalysisResult.Status.UNDETERMINED;
+        return new AnalysisResult.MonthlyMetrics(java.time.YearMonth.of(2026, month), coverage, status,
+                null, null, null, null, null, null, null, null,
+                surplus == null ? null : new BigDecimal(surplus), null, null, null, List.of(), List.of());
+    }
+    private AnalysisResult result(List<AnalysisResult.MonthlyMetrics> months, List<AnalysisResult.Diagnostic> errors) {
+        return new AnalysisResult("analysis-1", AnalysisResult.Status.COMPLETE_WITH_WARNINGS, null, "KES", List.of(),
+                null, null, months, null, List.of(), errors, null, new AnalysisResult.Versions("p", "c", "m"));
+    }
+    @Test void repaymentCapacityUsesLowestHalfOfCompleteMonthsAndRoundsAtEnd() {
+        var result = result(List.of(month(7,"22284.52",AnalysisResult.CoverageStatus.COMPLETE),
+                month(8,"3934.47",AnalysisResult.CoverageStatus.COMPLETE), month(9,"6734.66",AnalysisResult.CoverageStatus.COMPLETE),
+                month(10,"12923.05",AnalysisResult.CoverageStatus.COMPLETE), month(11,"24211.25",AnalysisResult.CoverageStatus.COMPLETE),
+                month(12,null,AnalysisResult.CoverageStatus.PARTIAL)), List.of());
+        var capacity = InternalStatementResultMapper.monthlyRepaymentCapacity(result);
+        assertEquals(new BigDecimal("4718.44"), capacity.amount());
+        assertEquals(new BigDecimal("7864.06"), capacity.averageSelectedSurplus());
+        assertEquals(5, capacity.usableMonthCount());
+        assertEquals(List.of(java.time.YearMonth.of(2026,8),java.time.YearMonth.of(2026,9),java.time.YearMonth.of(2026,10)),
+                capacity.selectedMonths().stream().map(StatementDtos.RepaymentCapacityMonth::month).toList());
+    }
+    @Test void repaymentCapacityIsNotNegativeAndRequiresUsableReconciledMonths() {
+        var months = List.of(month(1,"-10",AnalysisResult.CoverageStatus.COMPLETE), month(2,"30",AnalysisResult.CoverageStatus.COMPLETE));
+        assertEquals(new BigDecimal("0.00"), InternalStatementResultMapper.monthlyRepaymentCapacity(result(months,List.of())).amount());
+        assertNull(InternalStatementResultMapper.monthlyRepaymentCapacity(result(months,List.of(new AnalysisResult.Diagnostic("ERROR","",null,null)))));
+        assertNull(InternalStatementResultMapper.monthlyRepaymentCapacity(result(List.of(month(1,null,AnalysisResult.CoverageStatus.PARTIAL)),List.of())));
+    }
+
     @Test
     void readsPhaseThreeSnapshotAndMapsFinancialExample() throws Exception {
         AnalysisResult source;
@@ -34,7 +63,18 @@ class InternalStatementResultMapperTest {
         assertEquals(new BigDecimal("11900.00"), month.monthlyBalance());
         assertEquals(new BigDecimal("26476.81"), month.closingBalance());
         assertEquals(source.versions().parserVersion(), InternalStatementResultMapper.quality(restored).parserVersion());
+        assertEquals("NOT_PERFORMED", InternalStatementResultMapper.quality(restored).runningBalanceCheck());
+        assertEquals("MATCHED", InternalStatementResultMapper.quality(restored).printedTotalsCheck());
         assertEquals(source.transactions().size(), InternalStatementResultMapper.categories("analysis-1", restored).totalTransactionCount());
+    }
+
+    @Test
+    void historicalWarningOnlySnapshotRetainsItsPolicy() {
+        var result = new AnalysisResult("analysis-1", AnalysisResult.Status.COMPLETE_WITH_WARNINGS, null, "KES",
+                List.of(), null, null, List.of(), null,
+                List.of(new AnalysisResult.Diagnostic("RUNNING_BALANCE_WARNING_ONLY", "historical", null, null)),
+                List.of(), null, new AnalysisResult.Versions("p", "c", "balance-v14"));
+        assertEquals("WARNING_ONLY", InternalStatementResultMapper.quality(result).runningBalanceCheck());
     }
 
     @Test
@@ -47,6 +87,8 @@ class InternalStatementResultMapperTest {
         var result = new AnalysisResult("analysis-1", AnalysisResult.Status.UNDETERMINED, null, "KES", txs,
                 null, null, List.of(), null, List.of(), List.of(), null, new AnalysisResult.Versions("p", "c", "m"));
         var categories = InternalStatementResultMapper.categories("analysis-1", result);
+        assertEquals("HISTORICAL_POLICY", InternalStatementResultMapper.quality(result).runningBalanceCheck());
+        assertEquals("UNKNOWN", InternalStatementResultMapper.quality(result).printedTotalsCheck());
         assertEquals(4, categories.totalTransactionCount());
         var loans = categories.categories().getFirst();
         assertEquals("Loans", loans.mainCategory());

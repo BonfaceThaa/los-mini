@@ -39,6 +39,9 @@ logging:
     console: ${LOGGING_PATTERN_CONSOLE}
 
 app:
+  statement:
+    reconciliation:
+      max-issue-percent: ${APP_STATEMENT_RECONCILIATION_MAX_ISSUE_PERCENT:5}
   bootstrap:
     super-admin:
       username: ${APP_BOOTSTRAP_SUPER_ADMIN_USERNAME}

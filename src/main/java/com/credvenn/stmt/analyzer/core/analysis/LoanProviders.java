@@ -10,7 +10,7 @@ final class LoanProviders {
     record Match(String name, String basis) { }
     private record Provider(String name, List<String> paybills, List<String> aliases) { }
     private static final List<Provider> PROVIDERS = load();
-    private static final Pattern RECIPIENT = Pattern.compile("\\b(?:TO|FROM(?: BUSINESS)?) +[0-9]{5,8} +- +(.+)");
+    private static final Pattern RECIPIENT = Pattern.compile("\\b(?:TO|FROM(?: BUSINESS)?) +[0-9]{5,8} +(.+)");
     static String recipient(String text) {
         var matcher=RECIPIENT.matcher(text);
         return matcher.find()?matcher.group(1).split(" (?:ACC\\.?|ACCOUNT|VIA)\\b",2)[0].strip():"";

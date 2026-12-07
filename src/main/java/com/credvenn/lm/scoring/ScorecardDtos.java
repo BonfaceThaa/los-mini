@@ -17,6 +17,7 @@ public final class ScorecardDtos {
     public record StatementFactor(String code, boolean enabled, BigDecimal weight, String measure, List<@Valid FactorBand> bands) {}
     /** Tiers use inclusive integer boundaries after final score rounding. */
     public record Tier(String tier, int minimum, int maximum, String recommendation) {}
+    // Retained for existing scorecard snapshots; scoring requires one usable complete month and ignores this field.
     public record StatementPolicy(Integer minimumCompleteMonths, BigDecimal uncertainClassificationScore,
                                   List<@Valid StatementFactor> factors, List<@Valid Tier> tiers) {}
     public record Draft(@NotNull @DecimalMin("0") @DecimalMax("100") BigDecimal statementWeight,

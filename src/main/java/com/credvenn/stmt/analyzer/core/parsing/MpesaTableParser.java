@@ -203,7 +203,8 @@ public final class MpesaTableParser implements StatementParser {
             if (signedWithdrawals) debit = debit.abs();
             String raw = String.join("\n", row.narration);
             String normalized = Normalizer.normalize(raw, Normalizer.Form.NFKC).replaceAll("\\s+", " ").strip().toUpperCase(Locale.ROOT);
-            if (credit.signum() == 0 && debit.signum() == 0 && normalized.equals("KCB M-PESA LOAN REQUEST")) {
+            if (credit.signum() == 0 && debit.signum() == 0
+                    && (normalized.equals("KCB M-PESA LOAN REQUEST") || normalized.equals("M-SHWARI LOAN REQUEST"))) {
                 ignoredNonFinancialRows[0]++;
                 return;
             }

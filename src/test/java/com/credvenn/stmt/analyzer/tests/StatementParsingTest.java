@@ -15,15 +15,17 @@ class StatementParsingTest {
         return new MpesaTableParser().parse(new PdfBoxTextExtractor().extract(
                 new AnalysisInput(bytes, null, "MPESA", "parser-test")));
     }
-    @Test void completedZeroValueKcbLoanRequestIsIgnoredWithoutBreakingReconciliation() throws Exception {
-        var parsed = parse(StatementPdfFixtures.zeroLoanRequest("KCB M-PESA Loan Request", "Completed", "0.00", "0.00"));
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"KCB M-PESA Loan Request", "M-Shwari Loan Request"})
+    void completedZeroValueLoanRequestIsIgnoredWithoutBreakingReconciliation(String narration) throws Exception {
+        var parsed = parse(StatementPdfFixtures.zeroLoanRequest(narration, "Completed", "0.00", "0.00"));
         assertEquals(ParsedStatement.Status.PARSED, parsed.status());
         assertEquals(1, parsed.ignoredNonFinancialRows());
         assertEquals(1, parsed.transactions().size());
         assertTrue(parsed.rejectedRows().isEmpty());
         assertTrue(new com.credvenn.stmt.analyzer.core.analysis.StatementReconciler().reconcile(parsed).reconciled());
     }
-    @Test void zeroValueExceptionIsLimitedToCompletedKcbLoanRequests() throws Exception {
+    @Test void zeroValueExceptionIsLimitedToCompletedRecognizedLoanRequests() throws Exception {
         var other = parse(StatementPdfFixtures.zeroLoanRequest("Other Loan Request", "Completed", "0.00", "0.00"));
         assertEquals(0, other.ignoredNonFinancialRows());
         assertEquals("AMBIGUOUS_DIRECTION", other.rejectedRows().getFirst().reasonCode());
@@ -33,6 +35,9 @@ class StatementParsingTest {
         var positive = parse(StatementPdfFixtures.zeroLoanRequest("KCB M-PESA Loan Request", "Completed", "1.00", "0.00"));
         assertEquals(0, positive.ignoredNonFinancialRows());
         assertEquals(2, positive.transactions().size());
+        var positiveMshwari = parse(StatementPdfFixtures.zeroLoanRequest("M-Shwari Loan Request", "Completed", "1.00", "0.00"));
+        assertEquals(0, positiveMshwari.ignoredNonFinancialRows());
+        assertEquals(2, positiveMshwari.transactions().size());
     }
     @Test
     void pdfFixtureMatchesHandWrittenTransactionJson() throws Exception {

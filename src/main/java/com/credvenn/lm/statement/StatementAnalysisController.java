@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.beans.factory.annotation.Autowired;
 import com.credvenn.lm.scoring.QuestionnaireAssessmentQuery;
+import com.credvenn.lm.scoring.CombinedAssessmentQuery;
 
 @RestController
 @RequestMapping("/api/v1/applications/{applicationId}/statement-analysis")
@@ -26,17 +27,24 @@ public class StatementAnalysisController {
     private final StatementAnalysisService statementAnalysisService;
     private final CurrentActorService currentActorService;
     private final QuestionnaireAssessmentQuery questionnaireAssessmentQuery;
+    private final CombinedAssessmentQuery combinedAssessmentQuery;
 
     public StatementAnalysisController(StatementAnalysisService statementAnalysisService, CurrentActorService currentActorService) {
-        this(statementAnalysisService, currentActorService, null);
+        this(statementAnalysisService, currentActorService, null, null);
+    }
+
+    public StatementAnalysisController(StatementAnalysisService statementAnalysisService, CurrentActorService currentActorService,
+            QuestionnaireAssessmentQuery questionnaireAssessmentQuery) {
+        this(statementAnalysisService,currentActorService,questionnaireAssessmentQuery,null);
     }
 
     @Autowired
     public StatementAnalysisController(StatementAnalysisService statementAnalysisService, CurrentActorService currentActorService,
-            QuestionnaireAssessmentQuery questionnaireAssessmentQuery) {
+            QuestionnaireAssessmentQuery questionnaireAssessmentQuery, CombinedAssessmentQuery combinedAssessmentQuery) {
         this.statementAnalysisService = statementAnalysisService;
         this.currentActorService = currentActorService;
         this.questionnaireAssessmentQuery = questionnaireAssessmentQuery;
+        this.combinedAssessmentQuery = combinedAssessmentQuery;
     }
 
     @PostMapping("/run")
@@ -79,6 +87,10 @@ public class StatementAnalysisController {
         var questionnaire = questionnaireAssessmentQuery != null && analysis != null && analysis.id() != null
                 && "INTERNAL_MPESA".equalsIgnoreCase(analysis.provider())
                 ? questionnaireAssessmentQuery.findInitial(actor.tenantId(), applicationId, analysis.id()) : null;
-        return ResponseEntity.ok(new StatementDtos.StatementAssessmentResponse(analysis, response.review(), response.effectiveOutcome(), questionnaire));
+        var scoring = combinedAssessmentQuery != null && analysis != null && analysis.id() != null
+                && "INTERNAL_MPESA".equalsIgnoreCase(analysis.provider())
+                ? combinedAssessmentQuery.findInitial(actor.tenantId(), applicationId, analysis.id()) : null;
+        if (scoring != null) analysis=analysis.withInternalScore(scoring.creditScore(),scoring.riskTier());
+        return ResponseEntity.ok(new StatementDtos.StatementAssessmentResponse(analysis, response.review(), response.effectiveOutcome(), questionnaire, scoring));
     }
 }
