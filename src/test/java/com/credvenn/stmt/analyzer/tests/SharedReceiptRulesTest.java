@@ -24,6 +24,34 @@ class SharedReceiptRulesTest {
                 new StatementPeriod(LocalDate.of(2026,10,1),LocalDate.of(2026,10,31))));
     }
     static boolean duplicate(ReconciliationResult r) {return r.errors().stream().anyMatch(e->e.code().equals("DUPLICATE_REFERENCE"));}
+    @ParameterizedTest @ValueSource(booleans={false,true})
+    void airtimeSaleAndCommissionShareReceiptAndBothAffectSurplus(boolean reversed) {
+        var sale=row("sale","REF",Direction.DEBIT,"500.00",null,"Small Business Sell Airtime to - SYN",0);
+        var commission=row("commission","REF",Direction.CREDIT,"25.00",null,"Small Business Sell Airtime Commission paid by - SYN",0);
+        var rows=reversed ? List.of(commission,sale) : List.of(sale,commission);
+        var parsed=FinancialAnalysisTest.statement(rows, new ParsedStatement.Summary(null,null,new BigDecimal("25.00"),new BigDecimal("500.00"),2),
+                new StatementPeriod(LocalDate.of(2026,10,1),LocalDate.of(2026,10,31)));
+        var result=new StatementAnalysisPipeline().analyzeParsed(parsed);
+        assertTrue(result.reconciliationErrors().isEmpty());
+        assertEquals(2,result.transactions().size());
+        var month=result.monthlyBreakdown().getFirst();
+        FinancialAnalysisTest.amount("25.00",month.eligibleInflows());
+        FinancialAnalysisTest.amount("500.00",month.eligibleSpending());
+        FinancialAnalysisTest.amount("-475.00",month.monthlyBalance());
+    }
+    @ParameterizedTest @ValueSource(strings={"different-time","missing-time","wrong-description","wrong-direction","pending","extra-row","extra-fee"})
+    void airtimeSaleExceptionRejectsNonmatchingGroups(String scenario) {
+        var sale=row("sale","REF",Direction.DEBIT,"500.00",null,"Small Business Sell Airtime to - SYN",0);
+        var commission=row("commission","REF",scenario.equals("wrong-direction") ? Direction.DEBIT : Direction.CREDIT,
+                "25.00",null,scenario.equals("wrong-description") ? "Other commission" : "Small Business Sell Airtime Commission paid by - SYN",
+                scenario.equals("different-time") ? 1 : 0);
+        if (scenario.equals("pending")) commission=SameTimeBalanceTest.status(commission,"Pending");
+        if (scenario.equals("missing-time")) commission=FinancialAnalysisTest.row("commission","REF","2026-10-05",Direction.CREDIT,"25.00",null,"Small Business Sell Airtime Commission paid by - SYN");
+        var rows=new ArrayList<>(List.of(sale,commission));
+        if (scenario.equals("extra-row")) rows.add(row("extra","REF",Direction.CREDIT,"5.00",null,"Other transaction",0));
+        if (scenario.equals("extra-fee")) rows.add(row("extra","REF",Direction.DEBIT,"5.00",null,"Pay Bill Charge",0));
+        assertTrue(duplicate(reconcile(rows)));
+    }
     @ParameterizedTest @ValueSource(strings={"different-amount", "different-time", "different-description", "same-direction", "extra-row", "pending"})
     void businessWithdrawalExceptionRejectsNonmatchingPairs(String scenario) {
         String text="Small Business Withdrawal from Business Account to MPESA Account by customer";

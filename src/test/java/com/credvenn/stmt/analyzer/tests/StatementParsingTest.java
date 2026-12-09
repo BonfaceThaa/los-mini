@@ -39,6 +39,49 @@ class StatementParsingTest {
         assertEquals(0, positiveMshwari.ignoredNonFinancialRows());
         assertEquals(2, positiveMshwari.transactions().size());
     }
+    @Test void zeroValueMshwariLockWithdrawalIsCountedButNotTreatedAsMovement() throws Exception {
+        String narration = "M-Shwari Lock Withdraw to Savings";
+        var parsed = parse(StatementPdfFixtures.zeroLoanRequest(narration, "Completed", "0.00", "0.00"));
+        assertEquals(ParsedStatement.Status.PARSED, parsed.status());
+        assertEquals(1, parsed.ignoredNonFinancialRows());
+        assertEquals(1, parsed.transactions().size());
+        assertTrue(parsed.rejectedRows().isEmpty());
+        assertTrue(new com.credvenn.stmt.analyzer.core.analysis.StatementReconciler().reconcile(parsed).reconciled());
+
+        var pending = parse(StatementPdfFixtures.zeroLoanRequest(narration, "Pending", "0.00", "0.00"));
+        assertEquals("UNSUPPORTED_TRANSACTION_STATUS", pending.rejectedRows().getFirst().reasonCode());
+        var positive = parse(StatementPdfFixtures.zeroLoanRequest(narration, "Completed", "1.00", "0.00"));
+        assertEquals(0, positive.ignoredNonFinancialRows());
+        assertEquals(2, positive.transactions().size());
+        var other = parse(StatementPdfFixtures.zeroLoanRequest("M-Shwari Lock Withdraw to Other", "Completed", "0.00", "0.00"));
+        assertEquals("AMBIGUOUS_DIRECTION", other.rejectedRows().getFirst().reasonCode());
+    }
+    @Test void zeroValueMshwariRepaymentPreservesAuditEvidenceAndReconciles() throws Exception {
+        String narration = "M-Shwari Loan Repayment From Savings";
+        byte[] pdf = StatementPdfFixtures.zeroLoanRequest(narration, "Completed", "0.00", "0.00");
+        var parsed = parse(pdf);
+        assertEquals(1, parsed.ignoredNonFinancialRows());
+        assertEquals("LOANREQ", parsed.ignoredRows().getFirst().sourceTransactionId());
+        assertTrue(new com.credvenn.stmt.analyzer.core.analysis.StatementReconciler().reconcile(parsed).reconciled());
+        var result = new com.credvenn.stmt.analyzer.core.analysis.StatementAnalysisPipeline().analyzeParsed(parsed);
+        assertEquals("LOANREQ", result.ignoredRows().getFirst().sourceTransactionId());
+        assertEquals(1, result.ignoredRows().getFirst().sourceLines().getFirst().page());
+        assertTrue(result.ignoredRows().getFirst().sourceLines().getFirst().rawRow().contains("LOANREQ"));
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper().findAndRegisterModules();
+        var snapshot = mapper.valueToTree(result);
+        assertEquals("LOANREQ", mapper.treeToValue(snapshot, AnalysisResult.class).ignoredRows().getFirst().sourceTransactionId());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) snapshot).remove("ignoredRows");
+        assertTrue(mapper.treeToValue(snapshot, AnalysisResult.class).ignoredRows().isEmpty());
+        assertEquals(1, result.transactions().size());
+        assertEquals(0, result.totalOutflow().signum());
+        var pending = parse(StatementPdfFixtures.zeroLoanRequest(narration, "Pending", "0.00", "0.00"));
+        assertEquals("UNSUPPORTED_TRANSACTION_STATUS", pending.rejectedRows().getFirst().reasonCode());
+        var positive = parse(StatementPdfFixtures.zeroLoanRequest(narration, "Completed", "0.00", "1.00"));
+        assertEquals(0, positive.ignoredNonFinancialRows());
+        assertEquals(2, positive.transactions().size());
+        var unknown = parse(StatementPdfFixtures.zeroLoanRequest("M-Shwari Loan Repayment From Other", "Completed", "0.00", "0.00"));
+        assertEquals("AMBIGUOUS_DIRECTION", unknown.rejectedRows().getFirst().reasonCode());
+    }
     @Test
     void pdfFixtureMatchesHandWrittenTransactionJson() throws Exception {
         try (var pdf = getClass().getResourceAsStream("/fixtures/mpesa-table-v1.pdf");

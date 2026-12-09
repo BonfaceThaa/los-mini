@@ -7,7 +7,7 @@ import java.util.*;
 
 /** Exact-cent checks. Keeps every row; repeated references are review errors, not deletions. */
 public final class StatementReconciler {
-    public static final String VERSION = "reconciliation-v11";
+    public static final String VERSION = "reconciliation-v12";
     private final BigDecimal maxIssuePercent;
     public StatementReconciler() { this(new BigDecimal("5")); }
     public StatementReconciler(BigDecimal maxIssuePercent) {
@@ -32,6 +32,7 @@ public final class StatementReconciler {
         var allowedOverdraftReferences = allowedOverdraftReferences(parsed.transactions());
         var businessTransferReferences = businessTransferReferences(parsed.transactions());
         var hustlerSavingsReferences = hustlerSavingsReferences(parsed.transactions());
+        var airtimeSaleReferences = airtimeSaleReferences(parsed.transactions());
         var feeFacts = new HashSet<FeeFact>();
         var keys = new HashSet<String>();
         var summary = parsed.summary();
@@ -49,7 +50,8 @@ public final class StatementReconciler {
                     if (!feeFacts.add(fact)) errors.add(issue("DUPLICATE_REFERENCE", row.sourceRowKey()));
                 } else if (!references.add(row.sourceTransactionId()) && !allowedOverdraftReferences.contains(row.sourceTransactionId())
                         && !businessTransferReferences.contains(row.sourceTransactionId())
-                        && !hustlerSavingsReferences.contains(row.sourceTransactionId())) {
+                        && !hustlerSavingsReferences.contains(row.sourceTransactionId())
+                        && !airtimeSaleReferences.contains(row.sourceTransactionId())) {
                     errors.add(issue("DUPLICATE_REFERENCE", row.sourceRowKey()));
                 }
             }
@@ -135,6 +137,23 @@ public final class StatementReconciler {
         var result = new HashSet<String>();
         for (var entry : groups.entrySet()) {
             if (TimestampBalanceReconciler.businessAccountTransferPair(entry.getValue())) result.add(entry.getKey());
+        }
+        return result;
+    }
+    private static Set<String> airtimeSaleReferences(List<ParsedStatement.TransactionDraft> rows) {
+        var groups = new HashMap<String, List<ParsedStatement.TransactionDraft>>();
+        for (var row : rows) if (row.sourceTransactionId() != null)
+            groups.computeIfAbsent(row.sourceTransactionId(), ignored -> new ArrayList<>()).add(row);
+        var result = new HashSet<String>();
+        for (var entry : groups.entrySet()) {
+            var group = entry.getValue();
+            if (group.size() != 2 || group.stream().anyMatch(r -> !completed(r) || r.transactionAt() == null)
+                    || !group.get(0).transactionAt().toInstant().equals(group.get(1).transactionAt().toInstant())) continue;
+            long sales = group.stream().filter(r -> r.direction() == Direction.DEBIT
+                    && NarrationClassifier.normalize(r.rawNarration()).startsWith("SMALL BUSINESS SELL AIRTIME TO ")).count();
+            long commissions = group.stream().filter(r -> r.direction() == Direction.CREDIT
+                    && NarrationClassifier.normalize(r.rawNarration()).startsWith("SMALL BUSINESS SELL AIRTIME COMMISSION PAID BY ")).count();
+            if (sales == 1 && commissions == 1) result.add(entry.getKey());
         }
         return result;
     }

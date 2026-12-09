@@ -11,7 +11,13 @@ import java.util.List;
 /** Unclassified, unreconciled drafts, never a financial assessment or persistence entity. */
 public record ParsedStatement(String correlationId, String parserVersion, Status status,
         StatementPeriod period, String currency, List<TransactionDraft> transactions,
-        List<RejectedRow> rejectedRows, List<Diagnostic> warnings, Summary summary, int ignoredNonFinancialRows) {
+        List<RejectedRow> rejectedRows, List<Diagnostic> warnings, Summary summary, int ignoredNonFinancialRows,
+        List<IgnoredRow> ignoredRows) {
+    public ParsedStatement(String correlationId, String parserVersion, Status status,
+            StatementPeriod period, String currency, List<TransactionDraft> transactions,
+            List<RejectedRow> rejectedRows, List<Diagnostic> warnings, Summary summary, int ignoredNonFinancialRows) {
+        this(correlationId, parserVersion, status, period, currency, transactions, rejectedRows, warnings, summary, ignoredNonFinancialRows, List.of());
+    }
     public ParsedStatement(String correlationId, String parserVersion, Status status,
             StatementPeriod period, String currency, List<TransactionDraft> transactions,
             List<RejectedRow> rejectedRows, List<Diagnostic> warnings, Summary summary) {
@@ -27,6 +33,7 @@ public record ParsedStatement(String correlationId, String parserVersion, Status
         transactions = List.copyOf(transactions);
         rejectedRows = List.copyOf(rejectedRows);
         warnings = List.copyOf(warnings);
+        ignoredRows = List.copyOf(ignoredRows);
         if (ignoredNonFinancialRows < 0) throw new IllegalArgumentException("Ignored row count cannot be negative");
     }
     public enum Status { PARSED, REQUIRES_REVIEW }
@@ -49,5 +56,9 @@ public record ParsedStatement(String correlationId, String parserVersion, Status
     public record RejectedRow(String reasonCode, List<SourceLine> sourceLines) {
         public RejectedRow { sourceLines = List.copyOf(sourceLines); }
         @Override public String toString() { return "RejectedRow[reasonCode=" + reasonCode + "]"; }
+    }
+    public record IgnoredRow(String sourceTransactionId, String reasonCode, List<SourceLine> sourceLines) {
+        public IgnoredRow { sourceLines = List.copyOf(sourceLines); }
+        @Override public String toString() { return "IgnoredRow[reasonCode=" + reasonCode + "]"; }
     }
 }

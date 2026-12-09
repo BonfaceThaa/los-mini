@@ -67,7 +67,9 @@ public final class StatementAnalysisPipeline implements AnalysisPipeline {
                 parsed.period(), parsed.currency(), transactions, reconciliation.totalCredits(), reconciliation.totalDebits(),
                 months, calculator.averages(months, reconciliation.reconciled()), warnings, reconciliation.errors(),
                 reconciliation.parsingConfidence(), new Versions(parsed.parserVersion(), NarrationClassifier.VERSION,
-                        MonthlyMetricsCalculator.VERSION), rejected);
+                        MonthlyMetricsCalculator.VERSION), rejected,
+                parsed.ignoredRows().stream().map(row -> new IgnoredTransaction(row.sourceTransactionId(),
+                        row.reasonCode(), locations(row.sourceLines()))).toList());
     }
     private static List<SourceLocation> locations(List<ParsedStatement.SourceLine> lines) {
         return lines.stream().map(s -> new SourceLocation(s.page(), s.row(), s.rawText(), s.x(), s.y(), s.width(), s.height())).toList();

@@ -17,7 +17,7 @@ import java.util.regex.Pattern;
 
 /** Seven-column tables, including the Safaricom detailed statement layout. */
 public final class MpesaTableParser implements StatementParser {
-    public static final String VERSION = "mpesa-table-v5";
+    public static final String VERSION = "mpesa-table-v7";
     private static final List<String> HEADERS = List.of("Receipt No.", "Completion Time", "Details",
             "Transaction Status", "Paid In", "Withdrawn", "Balance");
     private static final Pattern PERIOD = Pattern.compile(
@@ -45,7 +45,7 @@ public final class MpesaTableParser implements StatementParser {
         var warnings = new ArrayList<>(document.warnings());
         var transactions = new ArrayList<TransactionDraft>();
         var rejected = new ArrayList<RejectedRow>();
-        int[] ignoredNonFinancialRows = {0};
+        var ignoredRows = new ArrayList<IgnoredRow>();
         var pageLines = new ArrayList<List<Line>>();
         var declared = new HashMap<String, String>();
         var summaryNames = List.of("Opening Balance", "Closing Balance", "Total Credits", "Total Debits", "Transaction Count");
@@ -148,13 +148,13 @@ public final class MpesaTableParser implements StatementParser {
                 if (continuation && pending != null) {
                     pending.narration.add(cells[2]); pending.sources.add(line.source());
                 } else {
-                    if (pending != null) finish(pending, period, currency, transactions, rejected, warnings, detailed, ignoredNonFinancialRows);
+                    if (pending != null) finish(pending, period, currency, transactions, rejected, warnings, detailed, ignoredRows);
                     pending = new Builder(cells, line.source());
                 }
             }
         }
         if (!anyHeader) throw unsupported(document);
-        if (pending != null) finish(pending, period, currency, transactions, rejected, warnings, detailed, ignoredNonFinancialRows);
+        if (pending != null) finish(pending, period, currency, transactions, rejected, warnings, detailed, ignoredRows);
         if (detailed && transactions.size() > 1) {
             boolean descending = true, strictlyDescending = false;
             for (int i = 1; i < transactions.size(); i++) {
@@ -188,11 +188,11 @@ public final class MpesaTableParser implements StatementParser {
         }
         return new ParsedStatement(document.correlationId(), VERSION,
                 warnings.isEmpty() && rejected.isEmpty() ? Status.PARSED : Status.REQUIRES_REVIEW,
-                period, currency, transactions, rejected, warnings, summary, ignoredNonFinancialRows[0]);
+                period, currency, transactions, rejected, warnings, summary, ignoredRows.size(), ignoredRows);
     }
 
     private void finish(Builder row, StatementPeriod period, String currency,
-            List<TransactionDraft> transactions, List<RejectedRow> rejected, List<Diagnostic> warnings, boolean signedWithdrawals, int[] ignoredNonFinancialRows) {
+            List<TransactionDraft> transactions, List<RejectedRow> rejected, List<Diagnostic> warnings, boolean signedWithdrawals, List<IgnoredRow> ignoredRows) {
         try {
             if (currency == null) throw new RowError("CURRENCY_UNRESOLVED");
             if (!row.cells[3].equalsIgnoreCase("Completed")) throw new RowError("UNSUPPORTED_TRANSACTION_STATUS");
@@ -204,8 +204,11 @@ public final class MpesaTableParser implements StatementParser {
             String raw = String.join("\n", row.narration);
             String normalized = Normalizer.normalize(raw, Normalizer.Form.NFKC).replaceAll("\\s+", " ").strip().toUpperCase(Locale.ROOT);
             if (credit.signum() == 0 && debit.signum() == 0
-                    && (normalized.equals("KCB M-PESA LOAN REQUEST") || normalized.equals("M-SHWARI LOAN REQUEST"))) {
-                ignoredNonFinancialRows[0]++;
+                    && (normalized.equals("KCB M-PESA LOAN REQUEST") || normalized.equals("M-SHWARI LOAN REQUEST")
+                            || normalized.equals("M-SHWARI LOCK WITHDRAW TO SAVINGS")
+                            || normalized.equals("M-SHWARI LOAN REPAYMENT FROM SAVINGS"))) {
+                String reference = row.cells[0].isBlank() || row.cells[0].equals("-") ? null : row.cells[0];
+                ignoredRows.add(new IgnoredRow(reference, "ZERO_VALUE_NON_FINANCIAL", row.sources));
                 return;
             }
             if (credit.signum() < 0 || debit.signum() < 0 || (credit.signum() > 0) == (debit.signum() > 0)) {

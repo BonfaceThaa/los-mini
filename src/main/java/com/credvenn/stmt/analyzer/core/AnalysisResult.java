@@ -15,7 +15,16 @@ public record AnalysisResult(
         List<NormalizedTransaction> transactions, BigDecimal totalInflow, BigDecimal totalOutflow,
         List<MonthlyMetrics> monthlyBreakdown, MonthlyAverages monthlyAverages,
         List<Diagnostic> warnings, List<Diagnostic> reconciliationErrors,
-        BigDecimal parsingConfidence, Versions versions, List<RejectedTransaction> rejectedRows) {
+        BigDecimal parsingConfidence, Versions versions, List<RejectedTransaction> rejectedRows,
+        List<IgnoredTransaction> ignoredRows) {
+    public AnalysisResult(String correlationId, Status status, StatementPeriod statementPeriod, String currency,
+            List<NormalizedTransaction> transactions, BigDecimal totalInflow, BigDecimal totalOutflow,
+            List<MonthlyMetrics> monthlyBreakdown, MonthlyAverages monthlyAverages,
+            List<Diagnostic> warnings, List<Diagnostic> reconciliationErrors, BigDecimal parsingConfidence,
+            Versions versions, List<RejectedTransaction> rejectedRows) {
+        this(correlationId, status, statementPeriod, currency, transactions, totalInflow, totalOutflow,
+                monthlyBreakdown, monthlyAverages, warnings, reconciliationErrors, parsingConfidence, versions, rejectedRows, List.of());
+    }
     public AnalysisResult(String correlationId, Status status, StatementPeriod statementPeriod, String currency,
             List<NormalizedTransaction> transactions, BigDecimal totalInflow, BigDecimal totalOutflow,
             List<MonthlyMetrics> monthlyBreakdown, MonthlyAverages monthlyAverages,
@@ -31,6 +40,7 @@ public record AnalysisResult(
         warnings = List.copyOf(warnings);
         reconciliationErrors = List.copyOf(reconciliationErrors);
         rejectedRows = List.copyOf(rejectedRows);
+        ignoredRows = ignoredRows == null ? List.of() : List.copyOf(ignoredRows);
         Objects.requireNonNull(versions, "versions");
         if (parsingConfidence != null && (parsingConfidence.signum() < 0
                 || parsingConfidence.compareTo(BigDecimal.ONE) > 0)) {
@@ -85,6 +95,10 @@ public record AnalysisResult(
     public record RejectedTransaction(String reasonCode, List<SourceLocation> sourceLines) {
         public RejectedTransaction { sourceLines = List.copyOf(sourceLines); }
         @Override public String toString() { return "RejectedTransaction[reasonCode=" + reasonCode + "]"; }
+    }
+    public record IgnoredTransaction(String sourceTransactionId, String reasonCode, List<SourceLocation> sourceLines) {
+        public IgnoredTransaction { sourceLines = List.copyOf(sourceLines); }
+        @Override public String toString() { return "IgnoredTransaction[reasonCode=" + reasonCode + "]"; }
     }
     public record SourceProvenance(int page, int row, String rawRow, List<SourceLocation> sourceLines) {
         public SourceProvenance(int page, int row, String rawRow) { this(page, row, rawRow, List.of()); }

@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 
 /** Included-receipts policy; verification denotes policy acceptance, not employment evidence. */
 public final class NarrationClassifier {
-    public static final String VERSION = "narration-v14";
+    public static final String VERSION = "narration-v15";
     private static final Pattern PAYEE = Pattern.compile("\\b(?:TO|FROM(?:\\s+BUSINESS)?|BY)\\s+(\\d{5,8})(?!\\d)");
     private static final Set<String> LENDER_CREDITS = Set.of("3031389","546476","979988","4033285","3028197","733755");
     private static final Set<String> LENDER_DEBITS = Set.of("7034211","6010640","650880","333222","4087825","979988");
@@ -149,6 +149,7 @@ public final class NarrationClassifier {
             if (s.startsWith("OFFNET B2C TRANSFER")) return income(direction,s,"OFFNET_RECEIPT","OTHER_NETWORK_RECEIPT","Other-network receipts");
             if (starts(s,"RECEIVE INTERNATIONAL ZERO RATED TRANSFER", "RECEIVE INTERNATIONAL TRANSFER FROM ")) return income(direction,s,"INTERNATIONAL_REMITTANCE","REMITTANCE","International remittances");
             if (s.startsWith("PROMOTION PAYMENT FROM")) return income(direction,s,"PROMOTION_PAYMENT","PROMOTION_COMMISSION","Promotions and commissions");
+            if (s.startsWith("SMALL BUSINESS SELL AIRTIME COMMISSION PAID BY ")) return income(direction,s,"AIRTIME_SALE_COMMISSION","BUSINESS_RECEIPT","Airtime sale commissions");
             if (starts(s,"MERCHANT CUSTOMER PAYMENT FROM","CUSTOMER PAYMENT TO SMALL BUSINESS FROM","SMALL BUSINESS PAYMENT TO CUSTOMER VIA API",
                     "SMALL BUSINESS PAYMENT TO CUSTOMER VIA OD FROM", "SMALL BUSINESS TRANSFER TO OTHER SMALL BUSINESS FROM",
                     "CUSTOMER SEND MONEY TO MICRO SME BUSINESS RECEIVED FROM", "MERCHANT TO MICRO SME PAYMENT VIA API FROM")) return income(direction,s,"MERCHANT_BUSINESS_RECEIPT","BUSINESS_RECEIPT","Merchant and small-business receipts");
@@ -178,6 +179,7 @@ public final class NarrationClassifier {
             if (s.startsWith("CUSTOMER BUNDLE PURCHASE") || (s.startsWith("RECHARGE FOR CUSTOMER ") && s.contains("SAFARICOM DATA BUNDLES"))) return spending(direction,s,"MOBILE_DATA_PURCHASE","TELECOM_EXPENSE","Mobile data and bundles","MOBILE_DATA_PURCHASE");
             if (s.startsWith("AIRTIME PURCHASE")) return spending(direction,s,"AIRTIME_PURCHASE","TELECOM_EXPENSE","Airtime","AIRTIME_PURCHASE");
             if (s.startsWith("SMALL BUSINESS BUY AIRTIME")) return spending(direction,s,"AIRTIME_PURCHASE","TELECOM_EXPENSE","Airtime","AIRTIME_PURCHASE");
+            if (s.startsWith("SMALL BUSINESS SELL AIRTIME TO ")) return spending(direction,s,"AIRTIME_PURCHASE","TELECOM_EXPENSE","Airtime","AIRTIME_PURCHASE");
             if (s.startsWith("SMALL BUSINESS PAYMENT TO CUSTOMER ")) return spending(direction,s,"MERCHANT_PAYMENT","MERCHANT_SPEND","Unspecified merchant or bill outflow","UNSPECIFIED_SPENDING");
             if (starts(s,"CUSTOMER TRANSFER TO ","CUSTOMER TRANSFER FULIZA MPESA TO ")) return excluded(direction,s,"P2P_TRANSFER","UNVERIFIED_OUTGOING_TRANSFER","Transfers","Personal transfers out");
             if (s.startsWith("OFFNET C2B TRANSFER")) return excluded(direction,s,"OFFNET_TRANSFER","OTHER_NETWORK_TRANSFER","Transfers","Other-network transfers out");

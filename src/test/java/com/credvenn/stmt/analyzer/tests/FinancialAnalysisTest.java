@@ -13,6 +13,20 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FinancialAnalysisTest {
+    @Test void airtimeSaleAndCommissionContributeToMonthlySurplus() {
+        var rows = List.of(
+                row("sale", "SALE", "2026-11-01", Direction.DEBIT, "500", null,
+                        "Small Business Sell Airtime to - 254791***144"),
+                row("commission", "COMMISSION", "2026-11-02", Direction.CREDIT, "25", null,
+                        "Small Business Sell Airtime Commission paid by - 0703***230 SYN"));
+        var parsed = statement(rows, new ParsedStatement.Summary(null, null, new BigDecimal("25"), new BigDecimal("500"), 2),
+                new StatementPeriod(LocalDate.of(2026, 11, 1), LocalDate.of(2026, 11, 30)));
+        var month = new StatementAnalysisPipeline().analyzeParsed(parsed).monthlyBreakdown().getFirst();
+        assertEquals(Status.COMPLETE, month.status());
+        amount("25", month.eligibleInflows());
+        amount("500", month.eligibleSpending());
+        amount("-475", month.monthlyBalance());
+    }
     @Test void internationalTransferIsIncludedInMonthlySurplus() {
         var rows = List.of(
                 row("remittance", "REF", "2026-06-01", Direction.CREDIT, "3000", null,
