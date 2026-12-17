@@ -42,6 +42,25 @@ import org.springframework.context.ApplicationEventPublisher;
 class ApplicationServiceTest {
 
     @Test
+    void searchSelectsOnlyTheRelevantTenantScopedQuery() {
+        TestContext context = new TestContext();
+        when(context.applicationRepository.searchByPhone(eq("tenant-1"), eq("254712345678"), any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+        when(context.applicationRepository.searchByNationalId(eq("tenant-1"), eq("123456"), any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+        when(context.applicationRepository.searchByName(eq("tenant-1"), eq("jane%"), any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+
+        context.service.search("tenant-1", "254712345678", 0, 20);
+        context.service.search("tenant-1", "123456", 0, 20);
+        context.service.search("tenant-1", "Jane", 0, 20);
+
+        verify(context.applicationRepository).searchByPhone(eq("tenant-1"), eq("254712345678"), any());
+        verify(context.applicationRepository).searchByNationalId(eq("tenant-1"), eq("123456"), any());
+        verify(context.applicationRepository).searchByName(eq("tenant-1"), eq("jane%"), any());
+    }
+
+    @Test
     void createPersistsAndReturnsNewApplicantFields() {
         TestContext context = new TestContext();
         doNothing().when(context.subscriptionGuardService).assertCanCreateApplication("tenant-1");

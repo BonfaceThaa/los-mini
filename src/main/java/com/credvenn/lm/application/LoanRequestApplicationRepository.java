@@ -7,6 +7,8 @@ import java.util.Optional;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface LoanRequestApplicationRepository extends JpaRepository<LoanRequestApplication, String> {
 
@@ -26,6 +28,22 @@ public interface LoanRequestApplicationRepository extends JpaRepository<LoanRequ
     List<LoanRequestApplication> findAllByTenantIdOrderByCreatedAtDesc(String tenantId);
 
     Page<LoanRequestApplication> findAllByTenantId(String tenantId, Pageable pageable);
+
+    Page<LoanRequestApplication> findAllByTenantIdAndStatus(String tenantId, ApplicationStatus status, Pageable pageable);
+
+    @Query("select a from LoanRequestApplication a where a.tenantId = :tenantId and a.phoneNumber = :phone")
+    Page<LoanRequestApplication> searchByPhone(@Param("tenantId") String tenantId, @Param("phone") String phone, Pageable pageable);
+
+    @Query("select a from LoanRequestApplication a where a.tenantId = :tenantId and a.nationalId = :nationalId")
+    Page<LoanRequestApplication> searchByNationalId(@Param("tenantId") String tenantId, @Param("nationalId") String nationalId, Pageable pageable);
+
+    @Query("""
+            select a from LoanRequestApplication a where a.tenantId = :tenantId and (
+                lower(a.applicantFirstName) like :prefix escape '!'
+                or lower(a.applicantMiddleName) like :prefix escape '!'
+                or lower(a.applicantLastName) like :prefix escape '!')
+            """)
+    Page<LoanRequestApplication> searchByName(@Param("tenantId") String tenantId, @Param("prefix") String prefix, Pageable pageable);
 
     Optional<LoanRequestApplication> findByIdAndTenantId(String id, String tenantId);
 

@@ -5,6 +5,13 @@ import com.credvenn.lm.fineract.FineractDtos;
 import com.credvenn.lm.security.CurrentActorService;
 import com.credvenn.lm.statement.StatementAnalysisService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import com.credvenn.lm.common.exception.ApiError;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -53,14 +60,49 @@ public class ApplicationController {
 
     @GetMapping
     @PreAuthorize("hasAuthority('LOAN_VIEW')")
-    @Operation(summary = "List loan applications for the authenticated tenant")
+    @Operation(summary = "List loan applications for the authenticated tenant", description = "Optionally filter by LOS application status, for example LOAN_CLOSED. This status reflects updates processed by LOS and is not a live Fineract status.")
     public ResponseEntity<PagedResponse<ApplicationDtos.LoanRequestApplicationResponse>> list(
             @RequestParam(defaultValue = "0") Integer page,
             @RequestParam(defaultValue = "20") Integer size,
             @RequestParam(defaultValue = "createdAt") String sortBy,
-            @RequestParam(defaultValue = "desc") String sortDir) {
+            @RequestParam(defaultValue = "desc") String sortDir,
+            @RequestParam(required = false) ApplicationStatus status) {
         var actor = currentActorService.requireCurrentUser();
-        return ResponseEntity.ok(applicationService.list(actor.tenantId(), page, size, sortBy, sortDir));
+        return ResponseEntity.ok(applicationService.list(actor.tenantId(), page, size, sortBy, sortDir, status));
+    }
+
+    @GetMapping("/search")
+    @PreAuthorize("hasAuthority('LOAN_VIEW')")
+    @Operation(summary = "Search applications by name, phone or national ID",
+            description = """
+                    Requires LOAN_VIEW. Searches only applications belonging to the authenticated user's tenant.
+                    The query is classified as a phone, national ID, or name. Phone numbers and IDs use exact
+                    matching; names use a case-insensitive prefix match against each of the first, middle,
+                    and last name fields. A multi-word term is matched as one prefix in a single field.
+                    Results are ordered by creation time descending, then application ID descending.
+                    An empty result is returned when no applications match.
+                    """)
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Page of matching application summaries"),
+            @ApiResponse(responseCode = "400", description = "Missing, invalid or incomplete search term, or invalid pagination",
+                    content = @Content(schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "401", description = "Authentication required"),
+            @ApiResponse(responseCode = "403", description = "Missing LOAN_VIEW permission")
+    })
+    public ResponseEntity<PagedResponse<ApplicationDtos.ApplicationSearchResult>> search(
+            @Parameter(description = "A 12-digit phone beginning with 254, a 6-digit national ID, or a name prefix of 2–100 characters. Names allow Unicode letters and marks, spaces, apostrophes and hyphens. Leading and trailing whitespace is trimmed.",
+                    required = true, examples = {
+                            @ExampleObject(name = "Name", value = "Jane"),
+                            @ExampleObject(name = "Phone", value = "254712345678"),
+                            @ExampleObject(name = "National ID", value = "123456")
+                    })
+            @RequestParam String q,
+            @Parameter(description = "Zero-based page number", schema = @Schema(minimum = "0", defaultValue = "0"))
+            @RequestParam(defaultValue = "0") Integer page,
+            @Parameter(description = "Number of results per page", schema = @Schema(minimum = "1", maximum = "200", defaultValue = "20"))
+            @RequestParam(defaultValue = "20") Integer size) {
+        var actor = currentActorService.requireCurrentUser();
+        return ResponseEntity.ok(applicationService.search(actor.tenantId(), q, page, size));
     }
 
     @GetMapping("/{applicationId}")

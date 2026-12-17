@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -20,6 +21,12 @@ public final class ApplicationDtos {
     private ApplicationDtos() {
     }
 
+    @Schema(name = "ApplicationSearchResult", description = "Application summary returned by search; phone and national ID are returned in full.")
+    public record ApplicationSearchResult(
+            String id, String applicantFirstName, String applicantMiddleName, String applicantLastName,
+            String phoneNumber, String nationalId, ApplicationStatus status, Instant createdAt) {
+    }
+
     @Schema(name = "CreateLoanRequestApplicationRequest")
     public record CreateLoanRequestApplicationRequest(
             @NotBlank @Size(max = 255) String applicantFirstName,
@@ -28,8 +35,8 @@ public final class ApplicationDtos {
             @NotBlank @Size(max = 50) String phoneNumber,
             @NotBlank @Size(max = 100) String nationalId,
             @NotNull ApplicantIdType applicantIdType,
-            LocalDate dob,
-            @Size(max = 50) String gender,
+            @NotNull @AdultApplicant LocalDate dob,
+            @Size(max = 50) @Pattern(regexp = "(?i)MALE|FEMALE|OTHER|PREFER_NOT_TO_SAY", message = "must be MALE, FEMALE, OTHER or PREFER_NOT_TO_SAY") String gender,
             @Size(max = 100) String statementOtp,
             @NotNull @Positive BigDecimal requestedAmount,
             @Positive Integer requestedTermMonths,

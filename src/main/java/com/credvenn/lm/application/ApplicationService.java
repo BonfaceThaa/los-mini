@@ -41,6 +41,8 @@ import java.util.Optional;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -190,16 +192,39 @@ public class ApplicationService {
     }
 
     @Transactional(readOnly = true)
+    public PagedResponse<ApplicationDtos.ApplicationSearchResult> search(String tenantId, String q, Integer page, Integer size) {
+        ApplicationSearchTerm term = ApplicationSearchTerm.parse(q);
+        Pageable pageable = PageRequest.of(PaginationSupport.normalizePage(page), PaginationSupport.normalizeSize(size),
+                Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        var results = switch (term.type()) {
+            case PHONE -> applicationRepository.searchByPhone(tenantId, term.value(), pageable);
+            case NATIONAL_ID -> applicationRepository.searchByNationalId(tenantId, term.value(), pageable);
+            case NAME -> applicationRepository.searchByName(tenantId, term.namePrefix(), pageable);
+        };
+        return PagedResponse.fromPage(results.map(a -> new ApplicationDtos.ApplicationSearchResult(
+                a.getId(), a.getApplicantFirstName(), a.getApplicantMiddleName(), a.getApplicantLastName(),
+                a.getPhoneNumber(), a.getNationalId(), a.getStatus(), a.getCreatedAt())), "createdAt", "desc");
+    }
+
+    @Transactional(readOnly = true)
     public PagedResponse<ApplicationDtos.LoanRequestApplicationResponse> list(
             String tenantId,
             Integer page,
             Integer size,
             String sortBy,
             String sortDir) {
+        return list(tenantId, page, size, sortBy, sortDir, null);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<ApplicationDtos.LoanRequestApplicationResponse> list(
+            String tenantId, Integer page, Integer size, String sortBy, String sortDir, ApplicationStatus status) {
         Pageable pageable = PaginationSupport.pageable(page, size, sortBy, sortDir, APPLICATION_SORTS, "createdAt");
         String normalizedSortBy = PaginationSupport.normalizeSortBy(sortBy, APPLICATION_SORTS, "createdAt");
         String normalizedSortDir = PaginationSupport.normalizeDirectionValue(sortDir);
-        var applicationPage = applicationRepository.findAllByTenantId(tenantId, pageable)
+        var applications = status == null ? applicationRepository.findAllByTenantId(tenantId, pageable)
+                : applicationRepository.findAllByTenantIdAndStatus(tenantId, status, pageable);
+        var applicationPage = applications
                 .map(application -> toResponse(
                         application,
                         statusHistoryRepository.findAllByApplicationIdOrderByIdAsc(application.getId()),
