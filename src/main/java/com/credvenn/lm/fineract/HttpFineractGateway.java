@@ -44,6 +44,11 @@ public class HttpFineractGateway implements FineractGateway {
     }
 
     @Override
+    public void updateClientPhone(Tenant tenant, String fineractClientId, String phone) {
+        put("/clients/" + fineractClientId, tenant, Map.of("mobileNo", phone));
+    }
+
+    @Override
     public String createClient(Tenant tenant, LoanRequestApplication application) {
         try (LoggingContext.Scope ignored = LoggingContext.withTenantAndApplication(tenant.getId(), application.getId())) {
             log.info("Creating Fineract client for tenantFineractId={}", tenant.getFineractTenantId());

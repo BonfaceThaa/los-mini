@@ -37,6 +37,7 @@ public class RoleTemplateService {
                         PermissionCatalog.ROLE_ASSIGN_PERMISSIONS.code(),
                         PermissionCatalog.CLIENT_VIEW.code(),
                         PermissionCatalog.CLIENT_CREATE.code(),
+                        PermissionCatalog.CLIENT_UPDATE.code(),
                         PermissionCatalog.LOAN_VIEW.code(),
                         PermissionCatalog.LOAN_CREATE.code(),
                         PermissionCatalog.ORIGINATION_PROFILE_VIEW.code(),

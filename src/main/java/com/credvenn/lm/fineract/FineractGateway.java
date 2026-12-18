@@ -332,6 +332,8 @@ public interface FineractGateway {
             List<OverdueLoanReportItem> items) {
     }
 
+    void updateClientPhone(Tenant tenant, String fineractClientId, String phone);
+
     String createClient(Tenant tenant, LoanRequestApplication application);
 
     List<FineractLoanProduct> fetchActiveLoanProducts(Tenant tenant);

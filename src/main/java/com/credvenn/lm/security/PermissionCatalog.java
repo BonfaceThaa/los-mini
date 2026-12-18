@@ -50,6 +50,7 @@ public enum PermissionCatalog {
     ROLE_ASSIGN_PERMISSIONS("ROLE_ASSIGN_PERMISSIONS", "Assign permissions to roles"),
     CLIENT_VIEW("CLIENT_VIEW", "View client records"),
     CLIENT_CREATE("CLIENT_CREATE", "Create client records"),
+    CLIENT_UPDATE("CLIENT_UPDATE", "Update client records"),
     LOAN_VIEW("LOAN_VIEW", "View loan records"),
     LOAN_CREATE("LOAN_CREATE", "Create loan records"),
     APPLICATION_VARIABLE_MANAGE("APPLICATION_VARIABLE_MANAGE", "Configure tenant loan application variables"),

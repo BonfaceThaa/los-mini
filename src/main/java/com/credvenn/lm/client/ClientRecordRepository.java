@@ -7,6 +7,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ClientRecordRepository extends JpaRepository<ClientRecord, String> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<ClientRecord> findForUpdateByTenantIdAndFineractClientId(String tenantId, String fineractClientId);
+
     Optional<ClientRecord> findByTenantIdAndFineractClientId(String tenantId, String fineractClientId);
 
     Optional<ClientRecord> findByTenantIdAndNationalId(String tenantId, String nationalId);
